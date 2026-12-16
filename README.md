@@ -108,7 +108,8 @@ alqinsidev-iac-gcp/
 │   └── variables.tf     # Input variables
 ├── .github/
 │   └── workflows/
-│       └── terraform-plan-and-apply.yml  # CI/CD workflow
+│       ├── terraform-plan.yml  # Plan workflow (PR, push, manual)
+│       └── terraform-apply.yml # Apply workflow (manual only)
 └── README.md            # This file
 ```
 
@@ -155,18 +156,17 @@ Every resource running on GCP is defined in Terraform:
 
 ## GitHub Actions Workflow
 
-The workflow `.github/workflows/terraform-plan-and-apply.yml`:
+Two workflows:
 
-### Triggers
-- **Push to `main`** → Runs `plan` + `apply`
-- **Pull Request** → Runs `plan` only (no `apply`)
-- **Manual** → Via "Run workflow" button
+### `.github/workflows/terraform-plan.yml`
+- **Push to `main`** → plan only
+- **Pull Request** → plan only
+- **Manual** → "Run workflow" button
+- Jobs: `terraform-init` (backend init, format check) → `terraform-plan` (creates plan, uploads artifact, 7-day retention)
 
-### Jobs
-
-1. **`terraform-init`** → Initializes backend, checks formatting
-2. **`terraform-plan`** → Creates execution plan
-3. **`terraform-apply`** → Applies changes (only on push to main)
+### `.github/workflows/terraform-apply.yml`
+- **Manual only** → "Run workflow" button
+- Jobs: `terraform-init` → `terraform-apply` (fresh plan, then apply that exact plan in same run)
 
 ## Local Development
 

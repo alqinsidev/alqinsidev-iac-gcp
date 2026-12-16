@@ -115,16 +115,16 @@ The startup script in `metadata.start-script` codifies ALL manual steps:
 - `cloudflare_zone_id` (required)
 - `cloudflare_zone_name` (default: alqinsidev.net)
 
-### GitHub Actions Workflow (.github/workflows/terraform-plan-and-apply.yml)
-**Triggers:**
-- Push to `main` → plan + apply
+### GitHub Actions Workflows
+**`.github/workflows/terraform-plan.yml`:**
+- Push to `main` → plan only
 - Pull Request → plan only
 - Manual → "Run workflow" button
+- Jobs: `terraform-init` → `terraform-plan` (uploads artifact, 7-day retention)
 
-**Jobs:**
-1. `terraform-init` → Init backend, check formatting
-2. `terraform-plan` → Create execution plan
-3. `terraform-apply` → Apply (only on push to main)
+**`.github/workflows/terraform-apply.yml`:**
+- Manual only → "Run workflow" button
+- Jobs: `terraform-init` → `terraform-apply` (fresh plan then apply same run)
 
 **Auth**: OIDC via `GCP_WIF_PROVIDER` + `GCP_SERVICE_ACCOUNT` secrets
 

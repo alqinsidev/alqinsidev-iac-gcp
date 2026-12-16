@@ -1,16 +1,14 @@
-name: Terraform Plan and Apply
+name: Terraform Plan
 
-# Trigger on pushes to main branch and pull requests
 on:
   push:
     branches: ["main"]
   pull_request:
     branches: ["main"]
   workflow_dispatch:
-    # Allows manual triggering from the GitHub Actions tab
     inputs:
       environment:
-        description: 'Environment to deploy (dev/staging/prod)'
+        description: 'Environment to plan (dev/staging/prod)'
         required: false
         default: 'prod'
 
@@ -24,11 +22,7 @@ jobs:
       url: https://console.cloud.google.com/compute/instances
 
     permissions:
-      # Required for OIDC authentication with GCP
       id-token: write
-
-    outputs:
-      tf_plan_path: tf-plan-path
 
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -75,9 +69,6 @@ jobs:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ZONE_ID: ${{ secrets.CLOUDFLARE_ZONE_ID }}
 
-    outputs:
-      plan: terraform-plan
-
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -108,9 +99,7 @@ jobs:
           TF_VAR_environment: ${{ vars.ENVIRONMENT || 'prod' }}
           TF_VAR_cloudflare_api_token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           TF_VAR_cloudflare_zone_id: ${{ secrets.CLOUDFLARE_ZONE_ID }}
-        run: |
-          terraform plan -out=tfplan -input=false
-          echo "tf_plan_path=tfplan" >> $GITHUB_OUTPUT
+        run: terraform plan -out=tfplan -input=false
 
       - name: Upload Terraform Plan as Artifact
         uses: actions/upload-artifact@v4
@@ -118,71 +107,3 @@ jobs:
           name: terraform-plan-${{ github.sha }}
           path: terraform/tfplan
           retention-days: 7
-
-  # ---------- Terraform Apply ----------
-  terraform-apply:
-    name: Terraform Apply
-    needs: terraform-plan
-    runs-on: ubuntu-latest
-    environment:
-      name: production
-      url: https://console.cloud.google.com/compute/instances
-
-    permissions:
-      id-token: write
-
-    # Only run apply on main branch pushes, not pull requests
-    if: github.event_name == 'push'
-
-    env:
-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      CLOUDFLARE_ZONE_ID: ${{ secrets.CLOUDFLARE_ZONE_ID }}
-
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Download Terraform Plan Artifact
-        uses: actions/download-artifact@v4
-        with:
-          name: terraform-plan-${{ github.sha }}
-          path: terraform
-
-      - name: Set up Terraform
-        uses: hashicorp/setup-terraform@v3
-        with:
-          terraform_version: "~> 1.5.0"
-
-      - name: Configure Google Cloud credentials (OIDC)
-        id: auth
-        uses: google-github-actions/auth@v2
-        with:
-          token_format: "access_token"
-          workload_identity_provider: "projects/1042386333602/locations/global/workloadIdentityPools/github-pool/providers/github-provider"
-          service_account: "terraform-admin@project-2d423ce0-407d-47bf-a7f.iam.gserviceaccount.com"
-
-      - name: Terraform Init
-        working-directory: terraform
-        run: terraform init
-
-      - name: Terraform Apply
-        working-directory: terraform
-        env:
-          TF_VAR_project_id: ${{ vars.PROJECT_ID }}
-          TF_VAR_region: ${{ vars.REGION }}
-          TF_VAR_environment: ${{ vars.ENVIRONMENT || 'prod' }}
-          TF_VAR_cloudflare_api_token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          TF_VAR_cloudflare_zone_id: ${{ secrets.CLOUDFLARE_ZONE_ID }}
-        run: terraform apply -auto-approve tfplan
-
-      - name: Notify on Success
-        if: success()
-        run: |
-          echo "✅ Terraform apply completed successfully!"
-          echo "📊 Check: https://console.cloud.google.com/compute/instances"
-
-      - name: Notify on Failure
-        if: failure()
-        run: |
-          echo "❌ Terraform apply failed. Check the logs above."
-          exit 1
