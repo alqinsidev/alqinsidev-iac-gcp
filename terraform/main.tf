@@ -35,10 +35,10 @@ provider "cloudflare" {
 # GCR Repository for NPM Docker Image
 # ============================================================
 
-resource "google_artifacts_repository" "npm_image" {
-  name     = "npm-proxy-manager"
-  location = var.region
-  format   = "docker"
+resource "google_artifact_registry_repository" "npm_image" {
+  repository_id = "npm-proxy-manager"
+  location      = var.region
+  format        = "docker"
 
   description = "Docker images for Nginx Proxy Manager"
 
@@ -103,13 +103,6 @@ resource "google_compute_firewall" "allow_9router" {
 # ============================================================
 # Service Account for VM
 # ============================================================
-
-resource "google_service_account" "npm_vm" {
-  account_id   = "npm-vm-sa"
-  display_name = "Service account for Nginx Proxy Manager VM"
-}
-
-# ============================================================
 # Compute Engine VM Instance (NPM + 9router)
 # ============================================================
 # NOTE: npm-server already exists manually on default network.
@@ -120,12 +113,6 @@ resource "google_compute_instance" "npm_server" {
   name         = "npm-server"
   machine_type = "e2-micro"
   zone         = "${var.region}-a"
-
-  # Service account with compute scope
-  service_account {
-    email  = google_service_account.npm_vm.email
-    scopes = ["https://www.googleapis.com/auth/cloud-platform"]
-  }
 
   network_interface {
     network = data.google_compute_network.default.name
@@ -263,6 +250,12 @@ resource "google_compute_instance" "npm_server" {
     environment = var.environment
     managed_by  = "terraform"
   }
+
+  # Ignore service_account changes - VM uses default compute SA,
+  # changing it requires VM recreation which we want to avoid
+  lifecycle {
+    ignore_changes = [service_account]
+  }
 }
 
 # ============================================================
@@ -332,7 +325,7 @@ output "vm_name" {
 
 output "gcr_repository" {
   description = "GCR repository name"
-  value       = google_artifacts_repository.npm_image.name
+  value       = google_artifact_registry_repository.npm_image.name
 }
 
 output "npm_domain" {
