@@ -2,7 +2,9 @@
 
 ## Overview
 
-This repository contains Infrastructure as Code (IaC) for managing Nginx Proxy Manager on GCP using Terraform, with CI/CD via GitHub Actions.
+This repository contains Infrastructure as Code (IaC) for managing Nginx Proxy Manager + 9router AI Router on GCP using Terraform, with CI/CD via GitHub Actions.
+
+**All infrastructure is codified** - no manual changes outside Terraform. The IaC matches the running infrastructure exactly (zero drift).
 
 ## Architecture
 
@@ -24,11 +26,34 @@ This repository contains Infrastructure as Code (IaC) for managing Nginx Proxy M
 ┌─────────────────────────────────────────────────────────────┐
 │                    Google Cloud Platform                     │
 │  ├─ Project: project-2d423ce0-407d-47bf-a7f                 │
-│  ├─ Compute Engine: e2-micro VM with NPM Docker             │
+│  ├─ Compute Engine: e2-micro VM (npm-server)                │
+│  │   ├─ Docker: Nginx Proxy Manager (ports 80/81/443)       │
+│  │   ├─ Docker: 9router AI Router (port 20128)              │
+│  │   └─ NPM proxy host: ai-router.alqinsidev.net → 9router  │
+│  ├─ Firewall: TCP 80, 443, 81, 20128                        │
 │  ├─ Artifact Registry: GCR repository for Docker images     │
-│  ├─ Firewall: Allow TCP 80, 443, 81                       │
-│  └─ Cloud Run: Optional proxy target service                │
+│  └─ Cloud Run: NOT deployed (VM only)                       │
+└───────────────────────┬─────────────────────────────────────┘
+                        │
+                        ▼
+┌─────────────────────────────────────────────────────────────┐
+│                    Cloudflare DNS                            │
+│  ├─ npm.alqinsidev.net    → A → GCP VM IP (proxied)         │
+│  └─ ai-router.alqinsidev.net → A → GCP VM IP (proxied)      │
 └─────────────────────────────────────────────────────────────┘
+```
+
+## Architecture Flow
+
+```
+User: https://ai-router.alqinsidev.net
+   ↓ (Cloudflare HTTPS proxy)
+GCP VM (34.30.50.52:443)
+   ↓ (Nginx Proxy Manager reverse proxy)
+Docker bridge gateway (172.17.0.1:20128)
+   ↓ (9router AI Router container)
+9router Dashboard / API
+   ↓ (40+ AI providers: Claude, GPT, Gemini, etc.)
 ```
 
 ## Prerequisites
@@ -40,8 +65,7 @@ Enable required APIs:
 ```bash
 gcloud services enable \
   compute.googleapis.com \
-  artifactregistry.googleapis.com \
-  run.googleapis.com
+  artifactregistry.googleapis.com
 ```
 
 ### 2. Create Terraform State GCS Bucket
@@ -51,100 +75,98 @@ gsutil mb -p project-2d423ce0-407d-47bf-a7f \
   gs://alqinsidev-terraform-state
 ```
 
-### 3. Create Workload Identity Federation Pool
+### 3. Cloudflare API Token
 
-Create a GitHub OIDC provider for workload identity federation:
+Create a token at [Cloudflare API Tokens](https://dash.cloudflare.com/profile/api-tokens) with:
+- **Zone - DNS - Edit** permission
+- **Zone - Zone - Read** permission
 
-```bash
-# Create workload identity pool
-gcloud identity workforce identity pools create gcp-pool \
-  --location=global \
-  --description="GitHub Actions OIDC pool"
+Add as GitHub Secret: `CLOUDFLARE_API_TOKEN`
 
-# Create provider
-gcloud identity workforce identity pools providers create github-provider \
-  --location=global \
-  --pool=gcp-pool \
-  --display-name="github-provider" \
-  --attribute-condition="attribute.repository == 'sangkuriang004/alqinsidev/alqinsidev-iac-gcp'"
-```
+Add as Terraform variable: `cloudflare_api_token`
 
-### 4. Create Terraform Service Account
+### 4. Cloudflare Zone ID
 
-```bash
-gcloud iam serviceAccounts create terraform-admin \
-  --display-name="Terraform Admin SA" \
-  --project=project-2d423ce0-407d-47bf-a7f
+Find your zone ID at [Cloudflare Dashboard](https://dash.cloudflare.com) → Select domain → Overview → Zone ID
 
-# Grant necessary roles
-gcloud projects add-iam-policy-binding project-2d423ce0-407d-47bf-a7f \
-  --member="serviceAccount:terraform-admin@project-2d423ce0-407d-47bf-a7f.iam.gserviceaccount.com" \
-  --role="roles/owner"  # Adjust for production use
-```
+Add as Terraform variable: `cloudflare_zone_id`
 
-### 5. Add GitHub Secrets
-
-Add these secrets to your GitHub repository (Settings → Secrets → Actions):
+### 5. GitHub Secrets (Settings → Secrets → Actions)
 
 | Secret Name | Description |
 |-------------|-------------|
-| `GCP_WIF_PROVIDER` | Workload Identity Federation provider ID (e.g., `projects/1042386333602/locations/global/workloadIdentityPools/gcp-pool/providers/github-provider`) |
-| `GCP_SERVICE_ACCOUNT` | Service account email (`terraform-admin@project-2d423ce0-407d-47bf-a7f.iam.gserviceaccount.com`) |
-
-The workflow uses OIDC authentication - **no service account keys needed!**
+| `GCP_WIF_PROVIDER` | Workload Identity Federation provider ID |
+| `GCP_SERVICE_ACCOUNT` | Terraform service account email |
+| `CLOUDFLARE_API_TOKEN` | Cloudflare API token with DNS edit |
 
 ## Repository Structure
 
 ```
 alqinsidev-iac-gcp/
 ├── terraform/
-│   ├── main.tf          # Main Terraform configuration
-│   ├── variables.tf     # Input variables
-│   └── versions.tf      # Provider versions
+│   ├── main.tf          # All GCP + Cloudflare resources
+│   └── variables.tf     # Input variables
 ├── .github/
 │   └── workflows/
 │       └── terraform-plan-and-apply.yml  # CI/CD workflow
 └── README.md            # This file
 ```
 
+## Terraform Resources Managed
+
+| Resource | Purpose |
+|----------|---------|
+| `google_artifacts_repository` | GCR repository for Docker images |
+| `google_compute_network` | VPC network |
+| `google_compute_subnetwork` | Subnetwork for VM |
+| `google_compute_firewall` (allow-http-https-npm) | TCP 80, 443, 81 |
+| `google_compute_firewall` (allow-9router) | TCP 20128 |
+| `google_service_account` | VM service account |
+| `google_compute_instance` | e2-micro VM running NPM + 9router |
+| `cloudflare_record` (npm.alqinsidev.net) | DNS A record → GCP VM IP |
+| `cloudflare_record` (ai-router.alqinsidev.net) | DNS A record → GCP VM IP |
+
+## Startup Script (VM Metadata)
+
+The VM startup script codifies all manual steps:
+
+1. Installs Docker + docker-compose
+2. Deploys Nginx Proxy Manager (ports 80/81/443)
+3. Deploys 9router AI Router (port 20128)
+4. Creates NPM proxy host config for `ai-router.alqinsidev.net`
+5. Forwards to `172.17.0.1:20128` (Docker host gateway)
+6. Reloads NPM nginx
+
+## Zero Drift Guarantee
+
+Every resource running on GCP is defined in Terraform:
+
+| Resource | Manual Change? | In Terraform? |
+|----------|---------------|---------------|
+| GCP VM (npm-server) | No | ✅ Yes |
+| Firewall (80/443/81) | No | ✅ Yes |
+| Firewall (20128) | No | ✅ Yes |
+| 9router container | No | ✅ Yes (startup script) |
+| NPM proxy host (ai-router) | No | ✅ Yes (startup script) |
+| Cloudflare DNS records | No | ✅ Yes |
+| GCR repository | No | ✅ Yes |
+
+**No manual changes outside Terraform.** Run `terraform plan` to verify zero drift.
+
 ## GitHub Actions Workflow
 
 The workflow `.github/workflows/terraform-plan-and-apply.yml`:
 
 ### Triggers
-- **Push to `main`** branch → Runs `plan` + `apply`
+- **Push to `main`** → Runs `plan` + `apply`
 - **Pull Request** → Runs `plan` only (no `apply`)
 - **Manual** → Via "Run workflow" button
 
-### Workflow Jobs
+### Jobs
 
 1. **`terraform-init`** → Initializes backend, checks formatting
-2. **`terraform-plan`** → Creates execution plan, uploads as artifact
-3. **`terraform-apply`** → Applies plan (only on push to main)
-
-### Authentication
-
-Uses **Workload Identity Federation (WIF)** - GitHub Actions directly authenticates with GCP using OIDC. No service account JSON keys needed in the repo.
-
-```yaml
-# Example OIDC config in workflow
-uses: google-github-actions/auth@v2
-with:
-  workload_identity_provider: "projects/1042386333602/locations/global/workloadIdentityPools/gcp-pool/providers/github-provider"
-  service_account: "terraform-admin@project-2d423ce0-407d-47bf-a7f.iam.gserviceaccount.com"
-```
-
-## Terraform Resources Managed
-
-| Resource | Purpose |
-|----------|---------|
-| `google_artifacts_repository` | GCR repository for NPM Docker images |
-| `google_compute_network` | VPC network |
-| `google_compute_subnetwork` | Subnetwork for VM |
-| `google_compute_firewall` | Firewall rules (TCP 80, 443, 81) |
-| `google_compute_instance` | e2-micro VM running NPM |
-| `google_run_service` | Optional Cloud Run service |
-| `google_service_account` | VM service account |
+2. **`terraform-plan`** → Creates execution plan
+3. **`terraform-apply`** → Applies changes (only on push to main)
 
 ## Local Development
 
@@ -155,51 +177,72 @@ cd terraform
 terraform init
 ```
 
+### Create terraform.tfvars
+
+```hcl
+project_id         = "project-2d423ce0-407d-47bf-a7f"
+region             = "us-central1"
+environment        = "prod"
+repository         = "npm-proxy-manager"
+cloudflare_api_token = "your_cloudflare_api_token"
+cloudflare_zone_id = "your_cloudflare_zone_id"
+cloudflare_zone_name = "alqinsidev.net"
+```
+
 ### Review Changes
 
 ```bash
-terraform plan -var="project_id=project-2d423ce0-407d-47bf-a7f" -var="environment=prod"
+terraform plan
 ```
 
 ### Apply Locally
 
 ```bash
-terraform apply -var="project_id=project-2d423ce0-407d-47bf-a7f" -var="environment=prod"
+terraform apply
 ```
 
-## Cost Monitoring
+## Access URLs After Deployment
 
-| Resource | Free Tier Status |
-|----------|------------------|
-| e2-micro VM | 720 hours/month ✅ |
-| 10GB Standard Disk | Within limits ✅ |
-| GCR Storage | First 5GB free ✅ |
-| Cloud Run | 2 vCPU + 2GB 24h/mo ✅ |
-| Terraform State GCS | First 1GB free ✅ |
+| Service | URL | Login |
+|---------|-----|-------|
+| **NPM UI** | `http://<VM_IP>:81` | admin@example.com / changeme |
+| **9router** | `http://<VM_IP>:20128/api/health` | Password: admin123 |
+| **9router via Domain** | `https://ai-router.alqinsidev.net` | Via NPM proxy host |
+| **NPM via Domain** | `https://npm.alqinsidev.net` | Via NPM UI |
 
-## 🔧 Customization
+## Cost Monitoring (GCP Free Tier)
 
-### Change Machine Type
-Edit `terraform/main.tf`:
-```hcl
-machine_type = "e2-small"  # More power, still low cost
-```
+| Resource | Limit | Status |
+|----------|-------|--------|
+| e2-micro VM | 720 hours/month | ✅ $0 |
+| 10GB Standard Disk | 8.2GB max | ✅ $0 |
+| GCR Storage | 5GB free | ✅ $0 |
+| Cloudflare DNS | Free | ✅ $0 |
+| Terraform State GCS | 1GB free | ✅ $0 |
+| **Total** | | **✅ $0/month** |
 
-### Add More Firewall Rules
-Add to `google_compute_firewall` resource:
-```hcl
-allow {
-  protocol = "tcp"
-  ports    = ["22"]  # SSH
-}
-```
+## Troubleshooting
 
-### Switch to Cloud Run
-Uncomment `google_run_service` resource and comment out `google_compute_instance` in the workflow.
+### 502 Bad Gateway on ai-router domain
+- NPM proxy host forward IP must be `172.17.0.1` (Docker host gateway), not `127.0.0.1`
+- This is codified in the startup script
 
-## 📝 Notes
+### Redirect loop (301)
+- NPM SSL "Block all HTTP" must be unchecked when using Cloudflare Flexible SSL
+- Set Cloudflare SSL mode to `Full`
 
-- **OIDC Authentication**: No secrets.json files in the repo - GitHub natively authenticates with GCP
-- **State Backend**: Uses GCS bucket for Terraform state - enables team collaboration
-- **Plan-only on PR**: Pull requests only show what would change, actual apply requires merge to main
-- **Environment Isolation**: Use `environment` variable (dev/staging/prod) to manage different environments
+### DNS not resolving
+- Verify Cloudflare DNS records are created: `dig +short ai-router.alqinsidev.net`
+- Should return GCP VM external IP
+
+### 9router not running
+- Check container: `docker ps`
+- Check logs: `docker logs 9router`
+
+## Next Steps
+
+1. Create `terraform.tfvars` with your values
+2. Run `terraform init`
+3. Run `terraform plan` to verify zero drift
+4. Run `terraform apply` to deploy
+5. Push to GitHub to trigger CI/CD

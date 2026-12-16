@@ -23,3 +23,20 @@ variable "repository" {
   type        = string
   default     = "npm-proxy-manager"
 }
+
+variable "cloudflare_api_token" {
+  description = "Cloudflare API Token with DNS edit permissions"
+  type        = string
+  sensitive   = true
+}
+
+variable "cloudflare_zone_id" {
+  description = "Cloudflare Zone ID for alqinsidev.net"
+  type        = string
+}
+
+variable "cloudflare_zone_name" {
+  description = "Cloudflare zone name (e.g., alqinsidev.net)"
+  type        = string
+  default     = "alqinsidev.net"
+}
