@@ -48,23 +48,16 @@ resource "google_artifacts_repository" "npm_image" {
 }
 
 # ============================================================
-# Compute Engine Network
+# Compute Engine Network (default - already exists)
 # ============================================================
 
-resource "google_compute_network" "default" {
-  name = "npm-network"
+data "google_compute_network" "default" {
+  name = "default"
 }
 
-# ============================================================
-# Compute Engine Subnetwork
-# ============================================================
-
-resource "google_compute_subnetwork" "npm_subnet" {
-  name                       = "npm-subnet"
-  ip_cidr_range              = "10.128.0.0/16"
-  region                     = var.region
-  network                    = google_compute_network.default.id
-  secondary_ip_subnet_length = 0
+data "google_compute_subnetwork" "default" {
+  name   = "default"
+  region = var.region
 }
 
 # ============================================================
@@ -74,7 +67,7 @@ resource "google_compute_subnetwork" "npm_subnet" {
 # Firewall: HTTP (80), HTTPS (443), NPM UI (81)
 resource "google_compute_firewall" "allow_http_https_npm" {
   name    = "allow-http-https-npm"
-  network = google_compute_network.default.name
+  network = data.google_compute_network.default.name
 
   direction = "INGRESS"
   priority  = 1000
@@ -89,9 +82,11 @@ resource "google_compute_firewall" "allow_http_https_npm" {
 }
 
 # Firewall: 9router AI Router (port 20128)
+# NOTE: allow-9router already exists manually on default network.
+# Import it: terraform import google_compute_firewall.allow_9router allow-9router
 resource "google_compute_firewall" "allow_9router" {
   name    = "allow-9router"
-  network = google_compute_network.default.name
+  network = data.google_compute_network.default.name
 
   direction = "INGRESS"
   priority  = 1000
@@ -117,6 +112,9 @@ resource "google_service_account" "npm_vm" {
 # ============================================================
 # Compute Engine VM Instance (NPM + 9router)
 # ============================================================
+# NOTE: npm-server already exists manually on default network.
+# Import it: terraform import google_compute_instance.npm_server npm-server
+# Then run: terraform plan (to review drift) and terraform apply (to fix)
 
 resource "google_compute_instance" "npm_server" {
   name         = "npm-server"
@@ -130,13 +128,12 @@ resource "google_compute_instance" "npm_server" {
   }
 
   network_interface {
-    network = google_compute_network.default.name
+    network = data.google_compute_network.default.name
     access_config {
       # Ephemeral external IP
     }
 
-    subnetwork         = google_compute_subnetwork.npm_subnet.name
-    subnetwork_address = "10.128.0.2"
+    subnetwork = data.google_compute_subnetwork.default.name
   }
 
   # Boot disk - free tier compatible
