@@ -288,7 +288,7 @@ resource "null_resource" "verify_9router" {
 # DNS: npm.alqinsidev.net -> GCP VM external IP
 resource "cloudflare_record" "npm_domain" {
   zone_id = var.cloudflare_zone_id
-  name    = "npm.${var.cloudflare_zone_name}"
+  name    = "npm"
   value   = google_compute_instance.npm_server.network_interface[0].access_config[0].nat_ip
   type    = "A"
   ttl     = 1
@@ -300,7 +300,7 @@ resource "cloudflare_record" "npm_domain" {
 # DNS: ai-router.alqinsidev.net -> GCP VM external IP
 resource "cloudflare_record" "ai_router_domain" {
   zone_id = var.cloudflare_zone_id
-  name    = "ai-router.${var.cloudflare_zone_name}"
+  name    = "ai-router"
   value   = google_compute_instance.npm_server.network_interface[0].access_config[0].nat_ip
   type    = "A"
   ttl     = 1
@@ -329,13 +329,13 @@ output "gcr_repository" {
 }
 
 output "npm_domain" {
-  description = "NPM domain via Cloudflare"
-  value       = cloudflare_record.npm_domain.name
+  description = "NPM domain via Cloudflare (FQDN)"
+  value       = "${cloudflare_record.npm_domain.name}.${var.cloudflare_zone_name}"
 }
 
 output "ai_router_domain" {
-  description = "9router AI Router domain via Cloudflare"
-  value       = cloudflare_record.ai_router_domain.name
+  description = "9router AI Router domain via Cloudflare (FQDN)"
+  value       = "${cloudflare_record.ai_router_domain.name}.${var.cloudflare_zone_name}"
 }
 
 output "npm_ui_url" {
