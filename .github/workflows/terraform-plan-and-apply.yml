@@ -1,0 +1,154 @@
+name: Terraform Plan and Apply
+
+# Trigger on pushes to main branch and pull requests
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+  workflow_dispatch:
+    # Allows manual triggering from the GitHub Actions tab
+    inputs:
+      environment:
+        description: 'Environment to deploy (dev/staging/prod)'
+        required: false
+        default: 'prod'
+
+jobs:
+  # ---------- Terraform Init ----------
+  terraform-init:
+    name: Terraform Init
+    runs-on: ubuntu-latest
+    environment:
+      name: production  # Optional: GitHub Environments
+      url: https://console.cloud.google.com/compute/instances
+
+    permissions:
+      # Required for OIDC authentication with GCP
+      id-token: write
+
+    outputs:
+      tf_plan_path: tf-plan-path  # Pass plan path to next job
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "~> 1.5.0"
+
+      - name: Configure Google Cloud credentials (OIDC)
+        id: auth
+        uses: google-github-actions/auth@v2
+        with:
+          token_format: "access_token"
+          # Using Workload Identity Federation (no service account key needed)
+          workload_identity_provider: "projects/1042386333602/locations/global/workloadIdentityPools/gcp-pool/providers/github-provider"
+          service_account: "terraform-admin@project-2d423ce0-407d-47bf-a7.iam.gserviceaccount.com"
+
+      - name: Terraform Init
+        run: terraform init -backend-config="project_id=${{ vars.PROJECT_ID }}" -backend-config="region=${{ vars.REGION }}"
+
+      - name: Terraform Format Check
+        run: terraform fmt -check -recursive
+
+  # ---------- Terraform Plan ----------
+  terraform-plan:
+    name: Terraform Plan
+    needs: terraform-init
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: https://console.cloud.google.com/compute/instances
+
+    permissions:
+      id-token: write
+
+    outputs:
+      plan: terraform-plan  # Output plan file path
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "~> 1.5.0"
+
+      - name: Configure Google Cloud credentials (OIDC)
+        id: auth
+        uses: google-github-actions/auth@v2
+        with:
+          token_format: "access_token"
+          workload_identity_provider: "projects/1042386333602/locations/global/workloadIdentityPools/gcp-pool/providers/github-provider"
+          service_account: "terraform-admin@project-2d423ce0-407d-47bf-a7.iam.gserviceaccount.com"
+
+      - name: Terraform Plan
+        id: plan
+        run: |
+          terraform plan -out=tfplan -input=false
+          echo "tf_plan_path=tfplan" >> $GITHUB_OUTPUT
+
+      - name: Upload Terraform Plan as Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: terraform-plan-${{ github.sha }}
+          path: tfplan
+          retention-days: 7
+
+  # ---------- Terraform Apply ----------
+  terraform-apply:
+    name: Terraform Apply
+    needs: terraform-plan
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: https://console.cloud.google.com/compute/instances
+
+    permissions:
+      id-token: write
+
+    # Only run apply on main branch pushes, not pull requests
+    if: github.event_name == 'push'
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download Terraform Plan Artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: terraform-plan-${{ github.sha }}
+          path: .
+
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "~> 1.5.0"
+
+      - name: Configure Google Cloud credentials (OIDC)
+        id: auth
+        uses: google-github-actions/auth@v2
+        with:
+          token_format: "access_token"
+          workload_identity_provider: "projects/1042386333602/locations/global/workloadIdentityPools/gcp-pool/providers/github-provider"
+          service_account: "terraform-admin@project-2d423ce0-407d-47bf-a7.iam.gserviceaccount.com"
+
+      - name: Terraform Apply
+        run: terraform apply -auto-approve tfplan
+
+      - name: Notify on Success
+        if: success()
+        run: |
+          echo "✅ Terraform apply completed successfully!"
+          echo "🌐 VM IP: ${google_compute_instance.npm_server.network_interface[0].access_config[0].nat_ip}"
+          echo "📊 Check: https://console.cloud.google.com/compute/instances"
+
+      - name: Notify on Failure
+        if: failure()
+        run: |
+          echo "❌ Terraform apply failed. Check the logs above."
+          exit 1
