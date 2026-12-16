@@ -52,9 +52,11 @@ jobs:
           service_account: "terraform-admin@project-2d423ce0-407d-47bf-a7f.iam.gserviceaccount.com"
 
       - name: Terraform Init
+        working-directory: terraform
         run: terraform init
 
       - name: Terraform Format Check
+        working-directory: terraform
         run: terraform fmt -check -recursive
 
   # ---------- Terraform Plan ----------
@@ -94,9 +96,11 @@ jobs:
           service_account: "terraform-admin@project-2d423ce0-407d-47bf-a7f.iam.gserviceaccount.com"
 
       - name: Terraform Init
+        working-directory: terraform
         run: terraform init
 
       - name: Terraform Plan
+        working-directory: terraform
         id: plan
         env:
           TF_VAR_project_id: ${{ vars.PROJECT_ID }}
@@ -110,7 +114,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: terraform-plan-${{ github.sha }}
-          path: tfplan
+          path: terraform/tfplan
           retention-days: 7
 
   # ---------- Terraform Apply ----------
@@ -156,9 +160,11 @@ jobs:
           service_account: "terraform-admin@project-2d423ce0-407d-47bf-a7f.iam.gserviceaccount.com"
 
       - name: Terraform Init
+        working-directory: terraform
         run: terraform init
 
       - name: Terraform Apply
+        working-directory: terraform
         env:
           TF_VAR_project_id: ${{ vars.PROJECT_ID }}
           TF_VAR_region: ${{ vars.REGION }}
