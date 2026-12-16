@@ -17,9 +17,9 @@ terraform {
   }
 
   backend "gcs" {
-    bucket         = "alqinsidev-terraform-state"
-    prefix         = "iac-gcp"
-    project        = "project-2d423ce0-407d-47bf-a7f"
+    bucket              = "alqinsidev-terraform-state"
+    prefix              = "iac-gcp"
+    project             = "project-2d423ce0-407d-47bf-a7f"
     authentication_flow = "externally_run"
   }
 }
@@ -106,10 +106,10 @@ resource "google_compute_network" "default" {
 # ============================================================
 
 resource "google_compute_subnetwork" "npm_subnet" {
-  name                  = "npm-subnet"
-  ip_cidr_range         = "10.128.0.0/16"
-  region                = var.region
-  network               = google_compute_network.default.id
+  name                       = "npm-subnet"
+  ip_cidr_range              = "10.128.0.0/16"
+  region                     = var.region
+  network                    = google_compute_network.default.id
   secondary_ip_subnet_length = 0
 }
 
@@ -130,7 +130,7 @@ resource "google_compute_firewall" "allow_http_https_npm" {
     ports    = ["80", "443", "81"]
   }
 
-  target_tags = ["http-server", "https-server"]
+  target_tags   = ["http-server", "https-server"]
   source_ranges = ["0.0.0.0/0"]
 }
 
@@ -147,7 +147,7 @@ resource "google_compute_firewall" "allow_9router" {
     ports    = ["20128"]
   }
 
-  target_tags = ["http-server", "https-server"]
+  target_tags   = ["http-server", "https-server"]
   source_ranges = ["0.0.0.0/0"]
 }
 
@@ -181,7 +181,7 @@ resource "google_compute_instance" "npm_server" {
       # Ephemeral external IP
     }
 
-    subnetwork = google_compute_subnetwork.npm_subnet.name
+    subnetwork         = google_compute_subnetwork.npm_subnet.name
     subnetwork_address = "10.128.0.2"
   }
 
