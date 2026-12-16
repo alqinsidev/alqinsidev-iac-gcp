@@ -19,7 +19,6 @@ terraform {
   backend "gcs" {
     bucket              = "alqinsidev-terraform-state"
     prefix              = "iac-gcp"
-    project             = "project-2d423ce0-407d-47bf-a7f"
     authentication_flow = "externally_run"
   }
 }
