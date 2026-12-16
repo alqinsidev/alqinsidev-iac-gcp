@@ -30,7 +30,7 @@ This repository contains Infrastructure as Code (IaC) for managing Nginx Proxy M
 │  │   ├─ Docker: Nginx Proxy Manager (ports 80/81/443)       │
 │  │   ├─ Docker: 9router AI Router (port 20128)              │
 │  │   └─ NPM proxy host: ai-router.alqinsidev.net → 9router  │
-│  ├─ Firewall: TCP 80, 443, 81, 20128                        │
+│  ├─ Firewall: TCP 80, 443, 20128; 81 from admin CIDR only   │
 │  ├─ Artifact Registry: GCR repository for Docker images     │
 │  └─ Cloud Run: NOT deployed (VM only)                       │
 └───────────────────────┬─────────────────────────────────────┘
@@ -38,7 +38,6 @@ This repository contains Infrastructure as Code (IaC) for managing Nginx Proxy M
                         ▼
 ┌─────────────────────────────────────────────────────────────┐
 │                    Cloudflare DNS                            │
-│  ├─ npm.alqinsidev.net    → A → GCP VM IP (proxied)         │
 │  └─ ai-router.alqinsidev.net → A → GCP VM IP (proxied)      │
 └─────────────────────────────────────────────────────────────┘
 ```
@@ -120,11 +119,11 @@ alqinsidev-iac-gcp/
 | `google_artifacts_repository` | GCR repository for Docker images |
 | `google_compute_network` | VPC network |
 | `google_compute_subnetwork` | Subnetwork for VM |
-| `google_compute_firewall` (allow-http-https-npm) | TCP 80, 443, 81 |
+| `google_compute_firewall` (allow-http-https-npm) | TCP 80, 443 |
+| `google_compute_firewall` (allow-npm-admin) | TCP 81 from `admin_cidr` |
 | `google_compute_firewall` (allow-9router) | TCP 20128 |
 | `google_service_account` | VM service account |
 | `google_compute_instance` | e2-micro VM running NPM + 9router |
-| `cloudflare_record` (npm.alqinsidev.net) | DNS A record → GCP VM IP |
 | `cloudflare_record` (ai-router.alqinsidev.net) | DNS A record → GCP VM IP |
 
 ## Startup Script (VM Metadata)
@@ -145,7 +144,8 @@ Every resource running on GCP is defined in Terraform:
 | Resource | Manual Change? | In Terraform? |
 |----------|---------------|---------------|
 | GCP VM (npm-server) | No | ✅ Yes |
-| Firewall (80/443/81) | No | ✅ Yes |
+| Firewall (80/443) | No | ✅ Yes |
+| Firewall (81, admin CIDR only) | No | ✅ Yes |
 | Firewall (20128) | No | ✅ Yes |
 | 9router container | No | ✅ Yes (startup script) |
 | NPM proxy host (ai-router) | No | ✅ Yes (startup script) |
@@ -187,6 +187,7 @@ repository         = "npm-proxy-manager"
 cloudflare_api_token = "your_cloudflare_api_token"
 cloudflare_zone_id = "your_cloudflare_zone_id"
 cloudflare_zone_name = "alqinsidev.net"
+admin_cidr = "182.8.3.10/32"
 ```
 
 ### Review Changes
@@ -205,10 +206,15 @@ terraform apply
 
 | Service | URL | Login |
 |---------|-----|-------|
-| **NPM UI** | `http://<VM_IP>:81` | admin@example.com / changeme |
+| **NPM UI** | `http://<VM_IP>:81` (admin CIDR only) or SSH tunnel | admin@example.com / changeme |
 | **9router** | `http://<VM_IP>:20128/api/health` | Password: admin123 |
 | **9router via Domain** | `https://ai-router.alqinsidev.net` | Via NPM proxy host |
-| **NPM via Domain** | `https://npm.alqinsidev.net` | Via NPM UI |
+
+NPM UI via SSH tunnel:
+```bash
+gcloud compute ssh npm-server --zone=us-central1-a --project=project-2d423ce0-407d-47bf-a7f -- -L 8181:localhost:81
+```
+Then open `http://localhost:8181`.
 
 ## Cost Monitoring (GCP Free Tier)
 
@@ -232,8 +238,8 @@ terraform apply
 - Set Cloudflare SSL mode to `Full`
 
 ### DNS not resolving
-- Verify Cloudflare DNS records are created: `dig +short ai-router.alqinsidev.net`
-- Should return GCP VM external IP
+- Verify Cloudflare DNS record exists: `dig +short ai-router.alqinsidev.net`
+- If using Cloudflare proxy, the answer is a Cloudflare IP; check origin with `curl -sI https://ai-router.alqinsidev.net`
 
 ### 9router not running
 - Check container: `docker ps`

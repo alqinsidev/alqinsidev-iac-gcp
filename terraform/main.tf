@@ -64,7 +64,7 @@ data "google_compute_subnetwork" "default" {
 # Firewall Rules
 # ============================================================
 
-# Firewall: HTTP (80), HTTPS (443), NPM UI (81)
+# Firewall: HTTP (80), HTTPS (443)
 resource "google_compute_firewall" "allow_http_https_npm" {
   name    = "allow-http-https-npm"
   network = data.google_compute_network.default.name
@@ -74,11 +74,28 @@ resource "google_compute_firewall" "allow_http_https_npm" {
 
   allow {
     protocol = "tcp"
-    ports    = ["80", "443", "81"]
+    ports    = ["80", "443"]
   }
 
   target_tags   = ["http-server", "https-server"]
   source_ranges = ["0.0.0.0/0"]
+}
+
+# Firewall: NPM admin UI (81) restricted to admin CIDR
+resource "google_compute_firewall" "allow_npm_admin" {
+  name    = "allow-npm-admin"
+  network = data.google_compute_network.default.name
+
+  direction = "INGRESS"
+  priority  = 1000
+
+  allow {
+    protocol = "tcp"
+    ports    = ["81"]
+  }
+
+  target_tags   = ["http-server", "https-server"]
+  source_ranges = [var.admin_cidr]
 }
 
 # Firewall: 9router AI Router (port 20128)
@@ -337,18 +354,6 @@ resource "null_resource" "verify_9router" {
 # Cloudflare DNS Records
 # ============================================================
 
-# DNS: npm.alqinsidev.net -> GCP VM external IP
-resource "cloudflare_record" "npm_domain" {
-  zone_id = var.cloudflare_zone_id
-  name    = "npm"
-  value   = google_compute_instance.npm_server.network_interface[0].access_config[0].nat_ip
-  type    = "A"
-  ttl     = 1
-  proxied = true
-
-  depends_on = [google_compute_instance.npm_server]
-}
-
 # DNS: ai-router.alqinsidev.net -> GCP VM external IP
 resource "cloudflare_record" "ai_router_domain" {
   zone_id = var.cloudflare_zone_id
@@ -378,11 +383,6 @@ output "vm_name" {
 output "gcr_repository" {
   description = "GCR repository name"
   value       = google_artifact_registry_repository.npm_image.name
-}
-
-output "npm_domain" {
-  description = "NPM domain via Cloudflare (FQDN)"
-  value       = "${cloudflare_record.npm_domain.name}.${var.cloudflare_zone_name}"
 }
 
 output "ai_router_domain" {

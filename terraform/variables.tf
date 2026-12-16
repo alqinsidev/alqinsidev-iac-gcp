@@ -40,3 +40,9 @@ variable "cloudflare_zone_name" {
   type        = string
   default     = "alqinsidev.net"
 }
+
+variable "admin_cidr" {
+  description = "CIDR allowed to reach NPM admin UI on port 81"
+  type        = string
+  default     = "182.8.3.10/32"
+}
