@@ -17,9 +17,8 @@ terraform {
   }
 
   backend "gcs" {
-    bucket              = "alqinsidev-terraform-state"
-    prefix              = "iac-gcp"
-    authentication_flow = "externally_run"
+    bucket = "alqinsidev-terraform-state"
+    prefix = "iac-gcp"
   }
 }
 
