@@ -146,7 +146,7 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: terraform-plan-${{ github.sha }}
-          path: .
+          path: terraform
 
       - name: Set up Terraform
         uses: hashicorp/setup-terraform@v3

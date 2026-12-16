@@ -152,7 +152,7 @@ resource "google_compute_instance" "npm_server" {
       mkdir -p ~/npm
       cd ~/npm
 
-      # Create docker-compose.yml for NPM
+      # Create docker-compose.yml for NPM + PostgreSQL + 9router
       cat > docker-compose.yml << 'COMPOSE_EOF'
       version: "3"
       services:
@@ -166,19 +166,67 @@ resource "google_compute_instance" "npm_server" {
           volumes:
             - ./data:/data
             - ./letsencrypt:/etc/letsencrypt
+          networks:
+            - app-network
+
+        postgres:
+          image: postgres:16-alpine
+          restart: unless-stopped
+          environment:
+            POSTGRES_DB: apps
+            POSTGRES_USER: appuser
+            POSTGRES_PASSWORD: changeme123
+          volumes:
+            - ./postgres-data:/var/lib/postgresql/data
+            - ./postgres-init:/docker-entrypoint-initdb.d
+          ports:
+            - "5432:5432"
+          networks:
+            - app-network
+          healthcheck:
+            test: ["CMD-SHELL", "pg_isready -U appuser -d apps"]
+            interval: 10s
+            timeout: 5s
+            retries: 5
+
+        router:
+          image: decolua/9router:latest
+          restart: unless-stopped
+          ports:
+            - "20128:20128"
+          volumes:
+            - ~/.9router:/app/data
+          environment:
+            DATA_DIR: /app/data
+            JWT_SECRET: supersecret123
+            INITIAL_PASSWORD: admin123
+          networks:
+            - app-network
+
+      networks:
+        app-network:
+          driver: bridge
       COMPOSE_EOF
 
-      # Start NPM
+      # Create PostgreSQL init script for extensions
+      mkdir -p ~/npm/postgres-init
+      cat > ~/npm/postgres-init/01-extensions.sql << 'SQL_EOF'
+      -- Enable useful extensions
+      CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
+      CREATE EXTENSION IF NOT EXISTS "pgcrypto";
+      CREATE EXTENSION IF NOT EXISTS "pg_trgm";
+      SQL_EOF
+
+      # Start all services
       docker-compose up -d
 
-      # Deploy 9router AI Router on port 20128
-      docker run -d --name 9router \
-        -p 20128:20128 \
-        -v ~/.9router:/app/data \
-        -e DATA_DIR=/app/data \
-        -e JWT_SECRET=supersecret123 \
-        -e INITIAL_PASSWORD=admin123 \
-        decolua/9router:latest
+      # Wait for PostgreSQL to be ready
+      echo "Waiting for PostgreSQL..."
+      sleep 10
+      until docker exec npm-postgres-1 pg_isready -U appuser -d apps 2>/dev/null; do
+        sleep 2
+      done
+      echo "PostgreSQL ready"
 
       # Wait for NPM to be ready
       sleep 15
@@ -236,9 +284,9 @@ resource "google_compute_instance" "npm_server" {
       NGINX_CONF
 
       # Reload NPM nginx to pick up new proxy host
-      docker exec npm_npm_1 nginx -s reload 2>/dev/null || true
+      docker exec npm-npm-1 nginx -s reload 2>/dev/null || true
 
-      echo "NPM + 9router setup complete"
+      echo "NPM + PostgreSQL + 9router setup complete"
     EOF
   }
 
@@ -277,6 +325,10 @@ resource "null_resource" "verify_9router" {
       # Verify NPM is accessible
       echo "Checking NPM UI..."
       curl -s http://${google_compute_instance.npm_server.network_interface[0].access_config[0].nat_ip}:81/api/ || echo "NPM not yet ready"
+
+      # Verify PostgreSQL is accessible (internal check via SSH)
+      echo "Checking PostgreSQL..."
+      gcloud compute ssh npm-server --zone=us-central1-a --project=project-2d423ce0-407d-47bf-a7f --command="docker exec npm-postgres-1 pg_isready -U appuser -d apps" 2>/dev/null || echo "PostgreSQL not yet ready"
     EOT
   }
 }
