@@ -5,7 +5,7 @@ Terraform IaC for GCP managing:
 - **VM**: e2-micro `npm-server` running Nginx Proxy Manager + 9router AI Router + PostgreSQL (Docker)
 - **Network**: Default VPC, subnetwork, firewall rules (TCP 80, 443, 20128; 81 from admin CIDR)
 - **Registry**: Artifact Registry (Docker) for NPM images
-- **DNS**: Cloudflare record for `ai-router.alqinsidev.net`
+- **DNS**: Cloudflare records for `npm.alqinsidev.net` and `ai-router.alqinsidev.net`
 - **CI/CD**: GitHub Actions with OIDC (no service account keys)
 
 **Zero drift guarantee**: All running resources defined in Terraform. `terraform plan` verifies zero drift.
@@ -95,7 +95,7 @@ Apply antislop skills to all prose: code comments, README files, documentation, 
 | Firewall (81) | `google_compute_firewall.allow_npm_admin` | Source: `var.admin_cidr` only |
 | Firewall (20128) | `google_compute_firewall.allow_9router` | Pre-exists, import if needed |
 | VM | `google_compute_instance.npm_server` | e2-micro, Debian 12, 10GB pd-standard |
-| DNS | `cloudflare_record.ai_router_domain` | Proxied, TTL=1 |
+| DNS | `cloudflare_record` (npm + ai-router) | Proxied, TTL=1 |
 
 ### VM Startup Script (Critical)
 The startup script in `metadata.start-script` codifies ALL manual steps:

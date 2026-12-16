@@ -29,7 +29,8 @@ This repository contains Infrastructure as Code (IaC) for managing Nginx Proxy M
 │  ├─ Compute Engine: e2-micro VM (npm-server)                │
 │  │   ├─ Docker: Nginx Proxy Manager (ports 80/81/443)       │
 │  │   ├─ Docker: 9router AI Router (port 20128)              │
-│  │   └─ NPM proxy host: ai-router.alqinsidev.net → 9router  │
+│  │   ├─ NPM proxy host: ai-router.alqinsidev.net → 9router  │
+│  │   └─ NPM proxy host: npm.alqinsidev.net → NPM UI (:81)   │
 │  ├─ Firewall: TCP 80, 443, 20128; 81 from admin CIDR only   │
 │  ├─ Artifact Registry: GCR repository for Docker images     │
 │  └─ Cloud Run: NOT deployed (VM only)                       │
@@ -38,6 +39,7 @@ This repository contains Infrastructure as Code (IaC) for managing Nginx Proxy M
                         ▼
 ┌─────────────────────────────────────────────────────────────┐
 │                    Cloudflare DNS                            │
+│  ├─ npm.alqinsidev.net → A → GCP VM IP (proxied)            │
 │  └─ ai-router.alqinsidev.net → A → GCP VM IP (proxied)      │
 └─────────────────────────────────────────────────────────────┘
 ```
@@ -124,6 +126,7 @@ alqinsidev-iac-gcp/
 | `google_compute_firewall` (allow-9router) | TCP 20128 |
 | `google_service_account` | VM service account |
 | `google_compute_instance` | e2-micro VM running NPM + 9router |
+| `cloudflare_record` (npm.alqinsidev.net) | DNS A record → GCP VM IP |
 | `cloudflare_record` (ai-router.alqinsidev.net) | DNS A record → GCP VM IP |
 
 ## Startup Script (VM Metadata)
@@ -206,11 +209,12 @@ terraform apply
 
 | Service | URL | Login |
 |---------|-----|-------|
-| **NPM UI** | `http://<VM_IP>:81` (admin CIDR only) or SSH tunnel | admin@example.com / changeme |
+| **NPM UI via Domain** | `https://npm.alqinsidev.net` | NPM admin login |
+| **NPM UI Direct** | `http://<VM_IP>:81` (admin CIDR only) or SSH tunnel | NPM admin login |
 | **9router** | `http://<VM_IP>:20128/api/health` | Password: admin123 |
 | **9router via Domain** | `https://ai-router.alqinsidev.net` | Via NPM proxy host |
 
-NPM UI via SSH tunnel:
+NPM UI fallback via SSH tunnel:
 ```bash
 gcloud compute ssh npm-server --zone=us-central1-a --project=project-2d423ce0-407d-47bf-a7f -- -L 8181:localhost:81
 ```

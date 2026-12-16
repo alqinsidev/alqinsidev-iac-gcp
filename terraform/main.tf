@@ -354,6 +354,18 @@ resource "null_resource" "verify_9router" {
 # Cloudflare DNS Records
 # ============================================================
 
+# DNS: npm.alqinsidev.net -> GCP VM external IP
+resource "cloudflare_record" "npm_domain" {
+  zone_id = var.cloudflare_zone_id
+  name    = "npm"
+  value   = google_compute_instance.npm_server.network_interface[0].access_config[0].nat_ip
+  type    = "A"
+  ttl     = 1
+  proxied = true
+
+  depends_on = [google_compute_instance.npm_server]
+}
+
 # DNS: ai-router.alqinsidev.net -> GCP VM external IP
 resource "cloudflare_record" "ai_router_domain" {
   zone_id = var.cloudflare_zone_id
@@ -383,6 +395,11 @@ output "vm_name" {
 output "gcr_repository" {
   description = "GCR repository name"
   value       = google_artifact_registry_repository.npm_image.name
+}
+
+output "npm_domain" {
+  description = "NPM admin domain via Cloudflare (FQDN)"
+  value       = "${cloudflare_record.npm_domain.name}.${var.cloudflare_zone_name}"
 }
 
 output "ai_router_domain" {
