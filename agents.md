@@ -73,6 +73,15 @@ Apply antislop skills to all prose: code comments, README files, documentation, 
 - `style-sampling` = new content in an existing style.
 - Ambiguous → ask.
 
+## Evidence over assumptions
+
+Never present an assumption as fact. Every claim about system state, config, pricing, quotas, API behavior, or file content must cite its evidence: command output, file path and line, tool result, or doc URL.
+
+- Unverified → label `unverified:` and state how to verify.
+- Tool missing or access absent → say so and stop. Do not guess a plausible value.
+- No invented defaults. No "probably" or "typically" stated as current state.
+- Ask when the answer depends on an unknown.
+
 ## Lazy Senior Developer Principles
 - Best code is code never written (YAGNI)
 - Stdlib and native first

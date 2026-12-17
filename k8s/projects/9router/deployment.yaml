@@ -23,6 +23,20 @@ spec:
               value: 0.0.0.0
             - name: PORT
               value: "20128"
+            - name: DATA_DIR
+              value: /app/data
+            - name: AUTH_COOKIE_SECURE
+              value: "true"
+            - name: INITIAL_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: 9router-secrets
+                  key: INITIAL_PASSWORD
+            - name: JWT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: 9router-secrets
+                  key: JWT_SECRET
           resources:
             requests:
               cpu: 50m
@@ -35,3 +49,10 @@ spec:
               port: 20128
             initialDelaySeconds: 5
             periodSeconds: 10
+          volumeMounts:
+            - name: data
+              mountPath: /app/data
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: 9router-data

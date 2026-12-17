@@ -4,6 +4,8 @@ locals {
     "origin-ca-cert",
     "origin-ca-key",
     "kubeconfig",
+    "9router-initial-password",
+    "9router-jwt-secret",
   ]
 }
 
