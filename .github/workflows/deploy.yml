@@ -4,10 +4,12 @@ on:
   pull_request:
     paths:
       - "k8s/**"
+      - ".github/workflows/deploy.yml"
   push:
     branches: [main]
     paths:
       - "k8s/**"
+      - ".github/workflows/deploy.yml"
 
 permissions:
   contents: read
@@ -88,7 +90,8 @@ jobs:
       - name: Start IAP tunnel and load kubeconfig
         run: |
           gcloud secrets versions access latest --secret=kubeconfig > "$RUNNER_TEMP/kubeconfig"
-          echo "KUBECONFIG=$RUNNER_TEMP/kubeconfig" >> "$GITHUB_ENV"
+          export KUBECONFIG="$RUNNER_TEMP/kubeconfig"
+          echo "KUBECONFIG=$KUBECONFIG" >> "$GITHUB_ENV"
           gcloud compute start-iap-tunnel k3s 6443 --local-host-port=localhost:6443 \
             --zone="$ZONE" --project="$PROJECT" > "$RUNNER_TEMP/tunnel.log" 2>&1 &
           for i in $(seq 1 30); do
