@@ -1,0 +1,42 @@
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: redirect-https
+  namespace: 9router
+spec:
+  redirectScheme:
+    scheme: https
+    permanent: true
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: 9router
+  namespace: 9router
+spec:
+  entryPoints:
+    - web
+  routes:
+    - match: Host(`ai-router.alqinsidev.net`)
+      kind: Rule
+      middlewares:
+        - name: redirect-https
+      services:
+        - name: 9router
+          port: 80
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: 9router-tls
+  namespace: 9router
+spec:
+  entryPoints:
+    - websecure
+  routes:
+    - match: Host(`ai-router.alqinsidev.net`)
+      kind: Rule
+      services:
+        - name: 9router
+          port: 80
+  tls: {}

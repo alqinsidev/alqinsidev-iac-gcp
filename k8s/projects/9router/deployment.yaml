@@ -1,0 +1,37 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: 9router
+  namespace: 9router
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: 9router
+  template:
+    metadata:
+      labels:
+        app: 9router
+    spec:
+      containers:
+        - name: 9router
+          image: decolua/9router:0.6.3
+          ports:
+            - containerPort: 20128
+          env:
+            - name: HOSTNAME
+              value: 0.0.0.0
+            - name: PORT
+              value: "20128"
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+          readinessProbe:
+            tcpSocket:
+              port: 20128
+            initialDelaySeconds: 5
+            periodSeconds: 10
