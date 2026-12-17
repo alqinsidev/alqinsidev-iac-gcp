@@ -1,0 +1,63 @@
+name: infra
+
+on:
+  pull_request:
+    paths:
+      - "terraform/**"
+  push:
+    branches: [main]
+    paths:
+      - "terraform/**"
+
+permissions:
+  contents: read
+
+env:
+  WIF_PROVIDER: projects/1042386333602/locations/global/workloadIdentityPools/github/providers/github
+  INFRA_SA: github-infra@project-2d423ce0-407d-47bf-a7f.iam.gserviceaccount.com
+  TF_VAR_cluster_host: k3s.alqinsidev.net
+  TF_VAR_cloudflare_zone_id: 1069d40fc70998eab2de1294ae5d2a14
+
+jobs:
+  validate:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: opentofu/setup-opentofu@v2
+        with:
+          tofu_version: 1.13.11
+      - name: fmt and validate
+        working-directory: terraform
+        run: |
+          tofu fmt -check -recursive
+          tofu init -backend=false -input=false
+          tofu validate
+
+  apply:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    environment: production
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ env.WIF_PROVIDER }}
+          service_account: ${{ env.INFRA_SA }}
+      - uses: opentofu/setup-opentofu@v2
+        with:
+          tofu_version: 1.13.11
+      - name: Fetch Cloudflare token
+        run: |
+          echo "CLOUDFLARE_API_TOKEN=$(gcloud secrets versions access latest --secret=cloudflare-api-token)" >> "$GITHUB_ENV"
+      - name: fmt, validate, plan, apply
+        working-directory: terraform
+        run: |
+          tofu fmt -check -recursive
+          tofu init -input=false
+          tofu validate
+          tofu plan -input=false -no-color -out=tfplan
+          tofu apply -input=false -no-color tfplan

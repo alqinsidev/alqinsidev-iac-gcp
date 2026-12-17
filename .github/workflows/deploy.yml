@@ -1,0 +1,111 @@
+name: deploy
+
+on:
+  pull_request:
+    paths:
+      - "k8s/**"
+  push:
+    branches: [main]
+    paths:
+      - "k8s/**"
+
+permissions:
+  contents: read
+
+env:
+  WIF_PROVIDER: projects/1042386333602/locations/global/workloadIdentityPools/github/providers/github
+  DEPLOY_SA: github-deploy@project-2d423ce0-407d-47bf-a7f.iam.gserviceaccount.com
+  PROJECT: project-2d423ce0-407d-47bf-a7f
+  ZONE: us-central1-a
+  CLUSTER_HOST: k3s.alqinsidev.net
+
+jobs:
+  validate:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: changed
+        name: List changed paths
+        run: |
+          base="${{ github.event.pull_request.base.sha }}"
+          paths=$(git diff --name-only "$base" "${{ github.sha }}" -- k8s)
+          projects=$(echo "$paths" | grep '^k8s/projects/' | cut -d/ -f3 | sort -u || true)
+          cluster=$(echo "$paths" | grep '^k8s/cluster/' >/dev/null && echo yes || true)
+          {
+            echo "projects<<EOF"
+            echo "$projects"
+            echo "EOF"
+            echo "cluster=$cluster"
+          } >> "$GITHUB_OUTPUT"
+      - name: Kustomize build
+        env:
+          PROJECTS: ${{ steps.changed.outputs.projects }}
+          CLUSTER_CHANGED: ${{ steps.changed.outputs.cluster }}
+        run: |
+          if [ "$CLUSTER_CHANGED" = "yes" ]; then
+            kubectl kustomize k8s/cluster >/dev/null
+          fi
+          for p in $PROJECTS; do
+            [ -n "$p" ] || continue
+            kubectl kustomize "k8s/projects/$p" >/dev/null
+          done
+
+  deploy:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    environment: production
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: changed
+        name: List changed paths
+        run: |
+          base="${{ github.event.before }}"
+          if [ -z "$base" ] || [ "$base" = "0000000000000000000000000000000000000000" ]; then
+            paths=$(git ls-files k8s)
+          else
+            paths=$(git diff --name-only "$base" "${{ github.sha }}" -- k8s)
+          fi
+          projects=$(echo "$paths" | grep '^k8s/projects/' | cut -d/ -f3 | sort -u || true)
+          cluster=$(echo "$paths" | grep '^k8s/cluster/' >/dev/null && echo yes || true)
+          {
+            echo "projects<<EOF"
+            echo "$projects"
+            echo "EOF"
+            echo "cluster=$cluster"
+          } >> "$GITHUB_OUTPUT"
+      - uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ env.WIF_PROVIDER }}
+          service_account: ${{ env.DEPLOY_SA }}
+      - name: Start IAP tunnel and load kubeconfig
+        run: |
+          gcloud secrets versions access latest --secret=kubeconfig > "$RUNNER_TEMP/kubeconfig"
+          echo "KUBECONFIG=$RUNNER_TEMP/kubeconfig" >> "$GITHUB_ENV"
+          gcloud compute start-iap-tunnel k3s 6443 --local-host-port=localhost:6443 \
+            --zone="$ZONE" --project="$PROJECT" > "$RUNNER_TEMP/tunnel.log" 2>&1 &
+          for i in $(seq 1 30); do
+            (echo > /dev/tcp/localhost/6443) 2>/dev/null && break
+            sleep 1
+          done
+          kubectl --tls-server-name="$CLUSTER_HOST" get nodes
+      - name: Apply
+        env:
+          PROJECTS: ${{ steps.changed.outputs.projects }}
+          CLUSTER_CHANGED: ${{ steps.changed.outputs.cluster }}
+        run: |
+          k() { kubectl --tls-server-name="$CLUSTER_HOST" "$@"; }
+          if [ "$CLUSTER_CHANGED" = "yes" ]; then
+            k apply -k k8s/cluster
+          fi
+          for p in $PROJECTS; do
+            [ -n "$p" ] || continue
+            k apply -k "k8s/projects/$p"
+          done

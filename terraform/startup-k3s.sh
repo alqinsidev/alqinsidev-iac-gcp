@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 077
+PROJECT_ID="${project_id}"
+K3S_VERSION="${k3s_version}"
+mkdir -p /etc/rancher/k3s
+cat > /etc/rancher/k3s/config.yaml <<'EOF'
+${k3s_config}
+EOF
+# Block pods (default k3s pod CIDR 10.42.0.0/16) from reaching GCE metadata
+# before k3s or any pod starts.
+if [ ! -x /usr/sbin/iptables ]; then
+  apt-get update -qq && apt-get install -y -qq iptables
+fi
+/usr/sbin/iptables -t raw -C PREROUTING -s 10.42.0.0/16 -d 169.254.169.254 -j DROP 2>/dev/null \
+  || /usr/sbin/iptables -t raw -I PREROUTING -s 10.42.0.0/16 -d 169.254.169.254 -j DROP
+
+if ! command -v k3s >/dev/null 2>&1; then
+  curl -sfL https://get.k3s.io | INSTALL_K3S_VERSION="$${K3S_VERSION}" sh -
+fi
+systemctl enable --now k3s
+
+for i in $(seq 1 60); do
+  k3s kubectl get nodes >/dev/null 2>&1 && break
+  sleep 5
+done
+
+TOKEN=$(curl -sH 'Metadata-Flavor: Google' \
+  'http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token' \
+  | python3 -c 'import sys,json;print(json.load(sys.stdin)["access_token"])')
+
+fetch_secret() {
+  curl -sH "Authorization: Bearer $TOKEN" \
+    "https://secretmanager.googleapis.com/v1/projects/$PROJECT_ID/secrets/$1/versions/latest:access" \
+    | python3 -c 'import sys,json,base64;print(base64.b64decode(json.load(sys.stdin)["payload"]["data"]).decode(),end="")'
+}
+
+TMPDIR=$(mktemp -d)
+trap 'rm -rf "$TMPDIR"' EXIT
+fetch_secret origin-ca-cert > "$TMPDIR/tls.crt"
+fetch_secret origin-ca-key > "$TMPDIR/tls.key"
+k3s kubectl -n kube-system create secret tls origin-tls --cert="$TMPDIR/tls.crt" --key="$TMPDIR/tls.key" \
+  --dry-run=client -o yaml | k3s kubectl apply -f -

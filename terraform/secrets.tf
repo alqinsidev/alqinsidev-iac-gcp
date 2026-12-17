@@ -1,0 +1,38 @@
+locals {
+  secret_names = [
+    "cloudflare-api-token",
+    "origin-ca-cert",
+    "origin-ca-key",
+    "kubeconfig",
+  ]
+}
+
+resource "google_secret_manager_secret" "secrets" {
+  for_each  = toset(local.secret_names)
+  secret_id = each.value
+
+  replication {
+    auto {}
+  }
+
+  depends_on = [google_project_service.enabled]
+}
+
+resource "google_secret_manager_secret_iam_member" "cloudflare_token_infra" {
+  secret_id = google_secret_manager_secret.secrets["cloudflare-api-token"].id
+  role      = "roles/secretmanager.secretAccessor"
+  member    = "serviceAccount:${google_service_account.github_infra.email}"
+}
+
+resource "google_secret_manager_secret_iam_member" "origin_vm" {
+  for_each  = toset(["origin-ca-cert", "origin-ca-key"])
+  secret_id = google_secret_manager_secret.secrets[each.value].id
+  role      = "roles/secretmanager.secretAccessor"
+  member    = "serviceAccount:${google_service_account.k3s_vm.email}"
+}
+
+resource "google_secret_manager_secret_iam_member" "kubeconfig_deploy" {
+  secret_id = google_secret_manager_secret.secrets["kubeconfig"].id
+  role      = "roles/secretmanager.secretAccessor"
+  member    = "serviceAccount:${google_service_account.github_deploy.email}"
+}

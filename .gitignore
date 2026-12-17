@@ -6,3 +6,4 @@ docs/superpowers/
 .opencode/
 opencode.json
 opencode.jsonc
+terraform/origin.key

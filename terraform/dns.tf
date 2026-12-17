@@ -1,0 +1,16 @@
+resource "cloudflare_dns_record" "cluster" {
+  zone_id = var.cloudflare_zone_id
+  name    = var.cluster_host
+  type    = "A"
+  content = google_compute_address.k3s.address
+  ttl     = 1
+  proxied = true
+}
+
+resource "cloudflare_origin_ca_certificate" "origin" {
+  csr                = file("${path.module}/origin.csr")
+  hostnames          = ["*.${var.cloudflare_zone_name}", var.cloudflare_zone_name, var.cluster_host]
+  request_type       = "origin-ecc"
+  requested_validity = 5475
+  zone_id            = var.cloudflare_zone_id
+}

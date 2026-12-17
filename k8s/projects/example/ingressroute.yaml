@@ -1,0 +1,42 @@
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: redirect-https
+  namespace: example
+spec:
+  redirectScheme:
+    scheme: https
+    permanent: true
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: example
+  namespace: example
+spec:
+  entryPoints:
+    - web
+  routes:
+    - match: Host(`example.alqinsidev.net`)
+      kind: Rule
+      middlewares:
+        - name: redirect-https
+      services:
+        - name: example
+          port: 80
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: example-tls
+  namespace: example
+spec:
+  entryPoints:
+    - websecure
+  routes:
+    - match: Host(`example.alqinsidev.net`)
+      kind: Rule
+      services:
+        - name: example
+          port: 80
+  tls: {}

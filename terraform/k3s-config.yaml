@@ -1,0 +1,4 @@
+write-kubeconfig-mode: "0600"
+tls-san:
+  - "${host}"
+node-name: k3s
