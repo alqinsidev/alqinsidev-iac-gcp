@@ -1,5 +1,11 @@
 # Agent Instructions for alqinsidev-iac-gcp
 
+## GCP Project Constraints
+
+- Billing: $300 GCP credit, valid for 3 months.
+- Allowed: anything we deploy, as long as total spend stays under $300 by the end of month 3.
+- Keep spend near zero.
+
 ## Core Rules
 
 ### 0. Superpowers Plugin Primary Directive
