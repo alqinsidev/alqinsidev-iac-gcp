@@ -4,6 +4,11 @@ umask 077
 PROJECT_ID="${project_id}"
 K3S_VERSION="${k3s_version}"
 mkdir -p /etc/rancher/k3s
+# Pods cannot reach GCE metadata DNS, so CoreDNS needs public resolvers.
+cat > /etc/rancher/k3s/resolv.conf <<'EOF'
+nameserver 1.1.1.1
+nameserver 8.8.8.8
+EOF
 cat > /etc/rancher/k3s/config.yaml <<'EOF'
 ${k3s_config}
 EOF

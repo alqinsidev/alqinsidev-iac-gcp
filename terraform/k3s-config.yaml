@@ -1,4 +1,5 @@
 write-kubeconfig-mode: "0600"
+resolv-conf: /etc/rancher/k3s/resolv.conf
 tls-san:
   - "${host}"
 node-name: k3s
