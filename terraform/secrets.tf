@@ -6,6 +6,7 @@ locals {
     "kubeconfig",
     "9router-initial-password",
     "9router-jwt-secret",
+    "n8n-encryption-key",
   ]
 }
 

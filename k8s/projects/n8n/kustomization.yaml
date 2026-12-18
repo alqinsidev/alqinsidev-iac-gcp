@@ -1,0 +1,7 @@
+resources:
+  - namespace.yaml
+  - quota.yaml
+  - pvc.yaml
+  - deployment.yaml
+  - service.yaml
+  - ingressroute.yaml
