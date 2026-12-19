@@ -5,12 +5,12 @@ variable "project_id" {
 
 variable "region" {
   type    = string
-  default = "us-central1"
+  default = "asia-southeast2"
 }
 
 variable "zone" {
   type    = string
-  default = "us-central1-a"
+  default = "asia-southeast2-a"
 }
 
 variable "cluster_host" {
