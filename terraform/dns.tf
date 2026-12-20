@@ -25,6 +25,15 @@ resource "cloudflare_dns_record" "n8n" {
   proxied = true
 }
 
+resource "cloudflare_dns_record" "hermes" {
+  zone_id = var.cloudflare_zone_id
+  name    = "hermes.alqinsidev.net"
+  type    = "A"
+  content = google_compute_address.k3s.address
+  ttl     = 1
+  proxied = true
+}
+
 resource "cloudflare_origin_ca_certificate" "origin" {
   csr                = file("${path.module}/origin.csr")
   hostnames          = ["*.${var.cloudflare_zone_name}", var.cloudflare_zone_name, var.cluster_host]

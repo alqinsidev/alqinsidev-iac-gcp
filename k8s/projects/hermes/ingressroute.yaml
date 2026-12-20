@@ -1,0 +1,42 @@
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: redirect-https
+  namespace: hermes
+spec:
+  redirectScheme:
+    scheme: https
+    permanent: true
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: hermes
+  namespace: hermes
+spec:
+  entryPoints:
+    - web
+  routes:
+    - match: Host(`hermes.alqinsidev.net`)
+      kind: Rule
+      middlewares:
+        - name: redirect-https
+      services:
+        - name: hermes
+          port: 80
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: hermes-tls
+  namespace: hermes
+spec:
+  entryPoints:
+    - websecure
+  routes:
+    - match: Host(`hermes.alqinsidev.net`)
+      kind: Rule
+      services:
+        - name: hermes
+          port: 80
+  tls: {}

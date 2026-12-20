@@ -7,7 +7,6 @@ locals {
     "9router-initial-password",
     "9router-jwt-secret",
     "n8n-encryption-key",
-    "openbot-seccomp",
   ]
 }
 
@@ -29,7 +28,7 @@ resource "google_secret_manager_secret_iam_member" "cloudflare_token_infra" {
 }
 
 resource "google_secret_manager_secret_iam_member" "origin_vm" {
-  for_each  = toset(["origin-ca-cert", "origin-ca-key", "openbot-seccomp"])
+  for_each  = toset(["origin-ca-cert", "origin-ca-key"])
   secret_id = google_secret_manager_secret.secrets[each.value].id
   role      = "roles/secretmanager.secretAccessor"
   member    = "serviceAccount:${google_service_account.k3s_vm.email}"
