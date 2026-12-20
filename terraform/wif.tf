@@ -22,6 +22,12 @@ resource "google_service_account" "k3s_vm" {
   depends_on   = [google_project_service.enabled]
 }
 
+resource "google_service_account" "kuma_vm" {
+  account_id   = "kuma-vm"
+  display_name = "Uptime Kuma VM"
+  depends_on   = [google_project_service.enabled]
+}
+
 resource "google_service_account" "github_infra" {
   account_id   = "github-infra"
   display_name = "GitHub Actions infra apply"
@@ -90,6 +96,12 @@ resource "google_project_iam_member" "github_infra_roles" {
 
 resource "google_service_account_iam_member" "github_infra_acts_as_vm" {
   service_account_id = google_service_account.k3s_vm.name
+  role               = "roles/iam.serviceAccountUser"
+  member             = "serviceAccount:${google_service_account.github_infra.email}"
+}
+
+resource "google_service_account_iam_member" "github_infra_acts_as_vm_kuma" {
+  service_account_id = google_service_account.kuma_vm.name
   role               = "roles/iam.serviceAccountUser"
   member             = "serviceAccount:${google_service_account.github_infra.email}"
 }

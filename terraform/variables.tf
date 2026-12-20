@@ -36,3 +36,18 @@ variable "ci_repository_id" {
   type    = string
   default = "1499184639"
 }
+
+variable "kuma_region" {
+  type    = string
+  default = "us-central1"
+}
+
+variable "kuma_zone" {
+  type    = string
+  default = "us-central1-a"
+}
+
+variable "kuma_version" {
+  type    = string
+  default = "2.5.13"
+}

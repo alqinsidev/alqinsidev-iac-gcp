@@ -21,3 +21,11 @@ output "wif_provider" {
 output "origin_certificate" {
   value = cloudflare_origin_ca_certificate.origin.certificate
 }
+
+output "kuma_ip" {
+  value = google_compute_address.kuma.address
+}
+
+output "kuma_ssh" {
+  value = "gcloud compute ssh kuma --tunnel-through-iap --zone ${var.kuma_zone} --project ${var.project_id}"
+}

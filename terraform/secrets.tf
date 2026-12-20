@@ -7,6 +7,7 @@ locals {
     "9router-initial-password",
     "9router-jwt-secret",
     "n8n-encryption-key",
+    "kuma-admin-password",
   ]
 }
 
@@ -32,6 +33,13 @@ resource "google_secret_manager_secret_iam_member" "origin_vm" {
   secret_id = google_secret_manager_secret.secrets[each.value].id
   role      = "roles/secretmanager.secretAccessor"
   member    = "serviceAccount:${google_service_account.k3s_vm.email}"
+}
+
+resource "google_secret_manager_secret_iam_member" "kuma_origin_vm" {
+  for_each  = toset(["origin-ca-cert", "origin-ca-key"])
+  secret_id = google_secret_manager_secret.secrets[each.value].id
+  role      = "roles/secretmanager.secretAccessor"
+  member    = "serviceAccount:${google_service_account.kuma_vm.email}"
 }
 
 resource "google_secret_manager_secret_iam_member" "kubeconfig_deploy" {

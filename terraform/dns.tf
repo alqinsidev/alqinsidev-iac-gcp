@@ -34,6 +34,15 @@ resource "cloudflare_dns_record" "hermes" {
   proxied = true
 }
 
+resource "cloudflare_dns_record" "kuma" {
+  zone_id = var.cloudflare_zone_id
+  name    = "kuma.alqinsidev.net"
+  type    = "A"
+  content = google_compute_address.kuma.address
+  ttl     = 1
+  proxied = true
+}
+
 resource "cloudflare_origin_ca_certificate" "origin" {
   csr                = file("${path.module}/origin.csr")
   hostnames          = ["*.${var.cloudflare_zone_name}", var.cloudflare_zone_name, var.cluster_host]
