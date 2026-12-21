@@ -1,0 +1,82 @@
+name: vault-import
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  WIF_PROVIDER: projects/1042386333602/locations/global/workloadIdentityPools/github/providers/github
+  DEPLOY_SA: github-deploy@project-2d423ce0-407d-47bf-a7f.iam.gserviceaccount.com
+  PROJECT: project-2d423ce0-407d-47bf-a7f
+  ZONE: asia-southeast2-a
+  CLUSTER_HOST: k3s.alqinsidev.net
+  VAULT_ADDR: https://vault.alqinsidev.net
+
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ env.WIF_PROVIDER }}
+          service_account: ${{ env.DEPLOY_SA }}
+      - name: Start IAP tunnel and load kubeconfig
+        run: |
+          gcloud secrets versions access latest --secret=kubeconfig > "$RUNNER_TEMP/kubeconfig"
+          export KUBECONFIG="$RUNNER_TEMP/kubeconfig"
+          echo "KUBECONFIG=$KUBECONFIG" >> "$GITHUB_ENV"
+          gcloud compute start-iap-tunnel k3s 6443 --local-host-port=localhost:6443 \
+            --zone="$ZONE" --project="$PROJECT" > "$RUNNER_TEMP/tunnel.log" 2>&1 &
+          for i in $(seq 1 30); do
+            (echo > /dev/tcp/localhost/6443) 2>/dev/null && break
+            sleep 1
+          done
+          kubectl --tls-server-name="$CLUSTER_HOST" get nodes
+      - name: Import k8s secrets into Vault KV (values never printed)
+        env:
+          VAULT_TOKEN: ${{ secrets.VAULT_TOKEN }}
+        run: |
+          set -euo pipefail
+          k() { kubectl --tls-server-name="$CLUSTER_HOST" "$@"; }
+          [ -n "${VAULT_TOKEN:-}" ] || { echo "VAULT_TOKEN repo secret is not set"; exit 1; }
+
+          mounts=$(curl -sf -H "X-Vault-Token: $VAULT_TOKEN" "$VAULT_ADDR/v1/sys/mounts")
+          entry=$(echo "$mounts" | jq -c '[.data | to_entries[] | select(.value.type=="kv")][0] // empty')
+          if [ -z "$entry" ]; then
+            curl -sf -o /dev/null -X POST -H "X-Vault-Token: $VAULT_TOKEN" \
+              -d '{"type":"kv","options":{"version":"2"}}' "$VAULT_ADDR/v1/sys/mounts/secret"
+            mount=secret; ver=2
+            echo "enabled kv v2 at secret/"
+          else
+            mount=$(echo "$entry" | jq -r '.key')
+            ver=$(echo "$entry" | jq -r '.value.options.version // "1"')
+            echo "using existing kv v$ver mount: ${mount%/}"
+          fi
+          mount=${mount%/}
+
+          write() {
+            local ns=$1 name=$2 path=$3 raw payload url code
+            raw=$(k -n "$ns" get secret "$name" -o json)
+            if [ "$ver" = "2" ]; then
+              payload=$(echo "$raw" | jq -c '{data: (.data | map_values(@base64d))}')
+              url="$VAULT_ADDR/v1/$mount/data/$path"
+            else
+              payload=$(echo "$raw" | jq -c '.data | map_values(@base64d)')
+              url="$VAULT_ADDR/v1/$mount/$path"
+            fi
+            code=$(printf '%s' "$payload" | curl -s -o /tmp/vault-resp.json -w '%{http_code}' -X POST \
+              -H "X-Vault-Token: $VAULT_TOKEN" --data-binary @- "$url")
+            echo "$ns/$name -> $mount/$path : HTTP $code , keys: $(echo "$payload" | jq -r 'if has("data") then .data else . end | keys | join(",")')"
+            if [ "$code" != "200" ] && [ "$code" != "204" ]; then cat /tmp/vault-resp.json; exit 1; fi
+          }
+
+          write n8n n8n-secrets n8n
+          write 9router 9router-secrets 9router
+          write hermes hermes-secrets hermes
+          write redis redis-secrets redis
