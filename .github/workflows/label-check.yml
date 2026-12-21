@@ -42,7 +42,7 @@ jobs:
           k() { kubectl --tls-server-name="$CLUSTER_HOST" "$@"; }
           for p in 9router example hermes n8n redis vault vault-secrets-operator; do
             echo "== $p"
-            k -A get deploy,svc,pvc,configmap -l "app.kubernetes.io/part-of=$p" --no-headers 2>/dev/null | awk '{print $1, $2}' | head -8
+            k get deploy,svc,pvc,configmap -A -l "app.kubernetes.io/part-of=$p" --no-headers | awk '{print $1, $2}' | head -8
           done
           echo "== hermes pod restarts"
           k -n hermes get pods -o wide
