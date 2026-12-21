@@ -5,3 +5,8 @@ resources:
   - deployment.yaml
   - service.yaml
   - vault-static-secret.yaml
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: redis
+    includeSelectors: false
+    includeTemplates: false

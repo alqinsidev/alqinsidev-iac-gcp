@@ -7,3 +7,8 @@ resources:
   - service.yaml
   - ingressroute.yaml
   - vault-static-secret.yaml
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: hermes
+    includeSelectors: false
+    includeTemplates: false
