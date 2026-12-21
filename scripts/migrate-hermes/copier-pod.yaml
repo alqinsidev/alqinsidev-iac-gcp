@@ -1,0 +1,35 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: hermes-copier
+  namespace: hermes
+  labels:
+    app: hermes-copier
+spec:
+  restartPolicy: Never
+  terminationGracePeriodSeconds: 5
+  automountServiceAccountToken: false
+  securityContext:
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: copier
+      image: nousresearch/hermes-agent:v1.0.7
+      imagePullPolicy: IfNotPresent
+      command: ["sleep", "3600"]
+      securityContext:
+        allowPrivilegeEscalation: false
+      resources:
+        requests:
+          cpu: 200m
+          memory: 512Mi
+        limits:
+          cpu: "1"
+          memory: 1500Mi
+      volumeMounts:
+        - name: data
+          mountPath: /opt/data
+  volumes:
+    - name: data
+      persistentVolumeClaim:
+        claimName: hermes-data
