@@ -43,6 +43,7 @@ jobs:
           VAULT_TOKEN: ${{ secrets.VAULT_TOKEN }}
         run: |
           set -euo pipefail
+          command -v jq >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq jq; }
           k() { kubectl --tls-server-name="$CLUSTER_HOST" "$@"; }
           [ -n "${VAULT_TOKEN:-}" ] || { echo "VAULT_TOKEN repo secret is not set"; exit 1; }
 
