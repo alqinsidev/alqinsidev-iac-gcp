@@ -24,7 +24,6 @@ spec:
           image: hashicorp/vault:2.2.2
           args:
             - server
-            - -config=/vault/config/vault.hcl
           ports:
             - containerPort: 8200
           resources:
