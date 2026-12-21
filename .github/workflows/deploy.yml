@@ -14,6 +14,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
 env:
   WIF_PROVIDER: projects/1042386333602/locations/global/workloadIdentityPools/github/providers/github
   DEPLOY_SA: github-deploy@project-2d423ce0-407d-47bf-a7f.iam.gserviceaccount.com
@@ -111,4 +115,7 @@ jobs:
           for p in $PROJECTS; do
             [ -n "$p" ] || continue
             k apply -k "k8s/projects/$p"
+            if k -n "$p" get deployment -o name | grep -q .; then
+              k -n "$p" rollout status deployment --timeout=120s
+            fi
           done
