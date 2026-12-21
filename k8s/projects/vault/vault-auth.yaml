@@ -1,0 +1,25 @@
+apiVersion: secrets.hashicorp.com/v1beta1
+kind: VaultConnection
+metadata:
+  name: vault
+  namespace: vault
+spec:
+  address: http://vault.vault.svc.cluster.local:8200
+---
+apiVersion: secrets.hashicorp.com/v1beta1
+kind: VaultAuth
+metadata:
+  name: vso
+  namespace: vault
+spec:
+  vaultConnectionRef: vault
+  method: kubernetes
+  mount: kubernetes
+  allowedNamespaces:
+    - n8n
+    - 9router
+    - hermes
+    - redis
+  kubernetes:
+    role: vault-static-secrets
+    serviceAccount: default
