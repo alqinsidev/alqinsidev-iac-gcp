@@ -51,5 +51,7 @@ jobs:
             ns=${x%%:*}; nm=${x##*:}
             k -n "$ns" get secret "$nm" -o json | jq -r --arg ns "$ns" '"Secret " + $ns + "/" + .metadata.name + " keys=" + (.data|keys|join(",")) + " owner=" + ([.metadata.ownerReferences[]? | .kind + "/" + .name]|join(","))'
           done
+          echo "== app pods"
+          k get pods -A 2>&1 | grep -E 'NAMESPACE|n8n|9router|hermes|redis|vault' | head -20
           echo "== vso last logs"
           k -n vault-secrets-operator logs deploy/vso-vault-secrets-operator-controller-manager --tail=12 2>&1 | cut -c1-400
