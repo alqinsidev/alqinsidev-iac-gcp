@@ -1,8 +1,0 @@
-resources:
-  - namespace.yaml
-  - configmap.yaml
-labels:
-  - pairs:
-      app.kubernetes.io/part-of: prune-test
-    includeSelectors: false
-    includeTemplates: false
