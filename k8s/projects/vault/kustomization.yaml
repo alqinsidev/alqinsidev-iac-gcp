@@ -8,3 +8,8 @@ resources:
   - ingressroute.yaml
   - rbac.yaml
   - vault-auth.yaml
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: vault
+    includeSelectors: false
+    includeTemplates: false
