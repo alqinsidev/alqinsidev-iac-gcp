@@ -2,3 +2,8 @@ resources:
   - namespace.yaml
   - quota.yaml
   - vso.yaml
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: vault-secrets-operator
+    includeSelectors: false
+    includeTemplates: false
