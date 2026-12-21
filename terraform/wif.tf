@@ -121,9 +121,3 @@ resource "google_storage_bucket_iam_member" "github_infra_state" {
   role   = "roles/storage.objectAdmin"
   member = "serviceAccount:${google_service_account.github_infra.email}"
 }
-
-resource "google_storage_bucket_iam_member" "github_infra_state_read" {
-  bucket = "alqinsidev-terraform-state"
-  role   = "roles/storage.legacyBucketOwner"
-  member = "serviceAccount:${google_service_account.github_infra.email}"
-}

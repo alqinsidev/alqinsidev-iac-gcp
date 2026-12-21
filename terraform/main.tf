@@ -30,6 +30,7 @@ resource "google_compute_instance" "k3s" {
 
   tags                      = ["k3s"]
   allow_stopping_for_update = true
+  deletion_protection       = true
 
   # GCE runs startup-script at boot only; after changing the script, reset the VM:
   # gcloud compute instances reset k3s --zone asia-southeast2-a
