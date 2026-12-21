@@ -22,6 +22,14 @@ output "origin_certificate" {
   value = cloudflare_origin_ca_certificate.origin.certificate
 }
 
+output "hermes_ip" {
+  value = google_compute_address.hermes.address
+}
+
+output "hermes_ssh" {
+  value = "gcloud compute ssh hermes --tunnel-through-iap --zone ${var.zone} --project ${var.project_id}"
+}
+
 output "kuma_ip" {
   value = google_compute_address.kuma.address
 }

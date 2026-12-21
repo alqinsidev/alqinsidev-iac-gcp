@@ -13,6 +13,7 @@ resource "google_project_service" "enabled" {
     "iap.googleapis.com",
     "secretmanager.googleapis.com",
     "compute.googleapis.com",
+    "storage.googleapis.com",
   ])
   service            = each.value
   disable_on_destroy = false
@@ -28,6 +29,20 @@ resource "google_service_account" "kuma_vm" {
   account_id   = "kuma-vm"
   display_name = "Uptime Kuma VM"
   depends_on   = [google_project_service.enabled]
+}
+
+resource "google_service_account" "hermes_vm" {
+  account_id   = "hermes-vm"
+  display_name = "Hermes VM"
+  depends_on   = [google_project_service.enabled]
+}
+
+resource "google_storage_bucket" "hermes_transfer" {
+  name                        = "alqinsidev-hermes-transfer"
+  location                    = "ASIA"
+  uniform_bucket_level_access = true
+  public_access_prevention    = "enforced"
+  force_destroy               = false
 }
 
 resource "google_service_account" "github_infra" {
@@ -122,4 +137,23 @@ resource "google_storage_bucket_iam_member" "github_infra_state" {
   bucket = "alqinsidev-terraform-state"
   role   = "roles/storage.objectAdmin"
   member = "serviceAccount:${google_service_account.github_infra.email}"
+}
+
+resource "google_secret_manager_secret_iam_member" "hermes_origin_vm" {
+  for_each  = toset(["origin-ca-cert", "origin-ca-key"])
+  secret_id = google_secret_manager_secret.secrets[each.value].id
+  role      = "roles/secretmanager.secretAccessor"
+  member    = "serviceAccount:${google_service_account.hermes_vm.email}"
+}
+
+resource "google_storage_bucket_iam_member" "hermes_transfer_vm" {
+  bucket = google_storage_bucket.hermes_transfer.name
+  role   = "roles/storage.objectAdmin"
+  member = "serviceAccount:${google_service_account.hermes_vm.email}"
+}
+
+resource "google_storage_bucket_iam_member" "hermes_transfer_deploy" {
+  bucket = google_storage_bucket.hermes_transfer.name
+  role   = "roles/storage.objectAdmin"
+  member = "serviceAccount:${google_service_account.github_deploy.email}"
 }
