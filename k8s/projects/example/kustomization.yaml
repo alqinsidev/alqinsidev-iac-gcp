@@ -4,3 +4,8 @@ resources:
   - deployment.yaml
   - service.yaml
   - ingressroute.yaml
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: example
+    includeSelectors: false
+    includeTemplates: false
