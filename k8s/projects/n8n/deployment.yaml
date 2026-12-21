@@ -5,6 +5,8 @@ metadata:
   namespace: n8n
 spec:
   replicas: 1
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       app: n8n
@@ -16,10 +18,15 @@ spec:
       securityContext:
         runAsUser: 1000
         runAsGroup: 1000
+        runAsNonRoot: true
         fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: n8n
           image: n8nio/n8n:3.6.6
+          securityContext:
+            allowPrivilegeEscalation: false
           ports:
             - containerPort: 5678
           env:
@@ -61,6 +68,12 @@ spec:
               port: 5678
             initialDelaySeconds: 10
             periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 5678
+            initialDelaySeconds: 30
+            periodSeconds: 30
           volumeMounts:
             - name: data
               mountPath: /home/node/.n8n
