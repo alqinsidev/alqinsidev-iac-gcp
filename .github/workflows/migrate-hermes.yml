@@ -53,7 +53,8 @@ jobs:
         run: |
           set -euo pipefail
           gcloud secrets versions access latest --secret=kubeconfig > "$RUNNER_TEMP/kubeconfig"
-          echo "KUBECONFIG=$RUNNER_TEMP/kubeconfig" >> "$GITHUB_ENV"
+          export KUBECONFIG="$RUNNER_TEMP/kubeconfig"
+          echo "KUBECONFIG=$KUBECONFIG" >> "$GITHUB_ENV"
           gcloud compute start-iap-tunnel k3s 6443 --local-host-port=localhost:6443 \
             --zone="$ZONE" --project="$PROJECT" > "$RUNNER_TEMP/tunnel.log" 2>&1 &
           for i in $(seq 1 30); do
@@ -126,7 +127,8 @@ jobs:
       - name: Wait for the VM and flip DNS
         run: |
           set -euo pipefail
-          ip=$(gcloud compute addresses describe hermes-ip --region "$REGION" --project "$PROJECT" --format='value(address)')
+          ip=$(gcloud compute instances describe hermes --zone "$ZONE" --project "$PROJECT" \
+            --format='value(networkInterfaces[0].accessConfigs[0].natIP)')
           echo "hermes VM IP: $ip"
           [ -n "$ip" ] || { echo "no hermes VM address found"; exit 1; }
 
@@ -169,7 +171,8 @@ jobs:
       - name: Diagnostics on failure
         if: failure()
         run: |
-          ip=$(gcloud compute addresses describe hermes-ip --region "$REGION" --project "$PROJECT" --format='value(address)' || true)
+          ip=$(gcloud compute instances describe hermes --zone "$ZONE" --project "$PROJECT" \
+            --format='value(networkInterfaces[0].accessConfigs[0].natIP)' || true)
           echo "hermes VM IP: $ip"
           curl -sk -m 10 -o /dev/null -w 'vm direct status: %{http_code}\n' -H "Host: $ORIGIN_HOST" "https://$ip/api/status" || true
           curl -s -m 10 -o /dev/null -w 'public status: %{http_code}\n' "https://$ORIGIN_HOST/api/status" || true
