@@ -1,0 +1,4 @@
+resources:
+  - namespace.yaml
+  - quota.yaml
+  - vso.yaml
