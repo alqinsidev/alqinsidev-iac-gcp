@@ -1,0 +1,7 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: prune-test-marker
+  namespace: prune-test
+data:
+  purpose: prune end-to-end check
