@@ -116,6 +116,16 @@ jobs:
             [ -n "$p" ] || continue
             k apply -k "k8s/projects/$p"
             if k -n "$p" get deployment -o name | grep -q .; then
-              k -n "$p" rollout status deployment --timeout=120s
+              if ! k -n "$p" rollout status deployment --timeout=120s; then
+                echo "::group::rollout diagnostics ($p)"
+                k -n "$p" get pods -o wide || true
+                k -n "$p" get events --sort-by=.lastTimestamp | tail -30 || true
+                for pod in $(k -n "$p" get pods -o name | cut -d/ -f2); do
+                  k -n "$p" describe pod "$pod" | tail -40 || true
+                  k -n "$p" logs "$pod" --all-containers --tail=40 || true
+                done
+                echo "::endgroup::"
+                exit 1
+              fi
             fi
           done
