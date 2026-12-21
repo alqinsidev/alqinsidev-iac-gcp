@@ -5,6 +5,8 @@ metadata:
   namespace: 9router
 spec:
   replicas: 1
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       app: 9router
@@ -13,9 +15,14 @@ spec:
       labels:
         app: 9router
     spec:
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: 9router
           image: decolua/9router:0.6.3
+          securityContext:
+            allowPrivilegeEscalation: false
           ports:
             - containerPort: 20128
           env:
@@ -49,6 +56,11 @@ spec:
               port: 20128
             initialDelaySeconds: 5
             periodSeconds: 10
+          livenessProbe:
+            tcpSocket:
+              port: 20128
+            initialDelaySeconds: 15
+            periodSeconds: 20
           volumeMounts:
             - name: data
               mountPath: /app/data
