@@ -1,14 +1,18 @@
 name: vso-check
+
 on:
   workflow_dispatch:
+
 permissions:
   contents: read
+
 env:
   WIF_PROVIDER: projects/1042386333602/locations/global/workloadIdentityPools/github/providers/github
   DEPLOY_SA: github-deploy@project-2d423ce0-407d-47bf-a7f.iam.gserviceaccount.com
   PROJECT: project-2d423ce0-407d-47bf-a7f
   ZONE: asia-southeast2-a
   CLUSTER_HOST: k3s.alqinsidev.net
+
 jobs:
   check:
     runs-on: ubuntu-latest
@@ -17,12 +21,35 @@ jobs:
       contents: read
       id-token: write
     steps:
-    - uses: google-github-actions/auth@v3
-      with:
-        workload_identity_provider: ${{ env.WIF_PROVIDER }}
-        service_account: ${{ env.DEPLOY_SA }}
-    - name: Start IAP tunnel and load kubeconfig
-      run: "gcloud secrets versions access latest --secret=kubeconfig > \"$RUNNER_TEMP/kubeconfig\"\nexport KUBECONFIG=\"$RUNNER_TEMP/kubeconfig\"\necho \"KUBECONFIG=$KUBECONFIG\" >> \"$GITHUB_ENV\"\ngcloud compute start-iap-tunnel k3s 6443 --local-host-port=localhost:6443 \\\n  --zone=\"$ZONE\" --project=\"$PROJECT\" > \"$RUNNER_TEMP/tunnel.log\" 2>&1 &\nfor i in $(seq 1 30); do\n  (echo > /dev/tcp/localhost/6443) 2>/dev/null && break\n  sleep 1\ndone\nkubectl --tls-server-name=\"$CLUSTER_HOST\" get nodes\n"
-    - name: VSO diagnostics
-      run: "k() { kubectl --tls-server-name=\"$CLUSTER_HOST\" \"$@\"; }\necho \"== vso pods\"\nk -n vault-secrets-operator get pods\necho \"== vso crs\"\nk get vaultstaticsecrets -A 2>&1 | head -10\nk -n vault get vaultauth,vaultconnection 2>&1 | head -10\n          echo \"== vss status\"\n          k get vaultstaticsecrets -A -o json | jq -r '.items[] | .metadata.namespace + \"/\" + .metadata.name + \"  \" + ((.status.conditions // []) | map(select(.type==\"SecretSynced\")) | .[0] | (.status // \"none\") + \" \" + (.reason // \"none\"))' \n          echo \"== secrets ownership\"\n          for x in n8n:n8n-secrets 9router:9router-secrets hermes:hermes-secrets redis:redis-secrets; do\n            ns=${x%%:*}; nm=${x##*:}\n            k -n \"$ns\" get secret \"$nm\" -o json | jq -r --arg ns \"$ns\" '\"Secret \" + $ns + \"/\" + .metadata.name + \" keys=\" + (.data|keys|join(\",\")) + \" owner=\" + ([.metadata.ownerReferences[]? | .kind + \"/\" + .name]|join(\",\"))' \n          done\necho\
-        \ \"== vso logs\"\nk -n vault-secrets-operator logs deploy/vso-vault-secrets-operator-controller-manager --tail=40 2>&1 | tail -40\n"
+      - uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ env.WIF_PROVIDER }}
+          service_account: ${{ env.DEPLOY_SA }}
+      - name: Start IAP tunnel and load kubeconfig
+        run: |
+          gcloud secrets versions access latest --secret=kubeconfig > "$RUNNER_TEMP/kubeconfig"
+          export KUBECONFIG="$RUNNER_TEMP/kubeconfig"
+          echo "KUBECONFIG=$KUBECONFIG" >> "$GITHUB_ENV"
+          gcloud compute start-iap-tunnel k3s 6443 --local-host-port=localhost:6443 \
+            --zone="$ZONE" --project="$PROJECT" > "$RUNNER_TEMP/tunnel.log" 2>&1 &
+          for i in $(seq 1 30); do
+            (echo > /dev/tcp/localhost/6443) 2>/dev/null && break
+            sleep 1
+          done
+          kubectl --tls-server-name="$CLUSTER_HOST" get nodes
+      - name: VSO diagnostics
+        run: |
+          k() { kubectl --tls-server-name="$CLUSTER_HOST" "$@"; }
+          echo "== vso pods"
+          k -n vault-secrets-operator get pods
+          echo "== vss summary"
+          k get vaultstaticsecrets -A 2>&1 | head -10
+          echo "== vss condition message"
+          k get vaultstaticsecrets -A -o json | jq -r '.items[] | .metadata.namespace + "/" + .metadata.name + "  " + (((.status.conditions // [])[] | select(.type=="SecretSynced")) | (.status + " " + .reason + " :: " + ((.message // "") | gsub("\\n"; " ") | .[0:300])))'
+          echo "== secrets ownership"
+          for x in n8n:n8n-secrets 9router:9router-secrets hermes:hermes-secrets redis:redis-secrets; do
+            ns=${x%%:*}; nm=${x##*:}
+            k -n "$ns" get secret "$nm" -o json | jq -r --arg ns "$ns" '"Secret " + $ns + "/" + .metadata.name + " keys=" + (.data|keys|join(",")) + " owner=" + ([.metadata.ownerReferences[]? | .kind + "/" + .name]|join(","))'
+          done
+          echo "== vso last logs"
+          k -n vault-secrets-operator logs deploy/vso-vault-secrets-operator-controller-manager --tail=12 2>&1 | cut -c1-400
