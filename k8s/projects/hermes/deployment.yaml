@@ -18,6 +18,7 @@ spec:
       automountServiceAccountToken: false
       terminationGracePeriodSeconds: 60
       securityContext:
+        runAsNonRoot: true
         seccompProfile:
           type: RuntimeDefault
       initContainers:
@@ -26,6 +27,7 @@ spec:
           imagePullPolicy: IfNotPresent
           command: ["/bin/sh", "-c"]
           args:
+            # Seed once: hermes rewrites /opt/data/config.yaml on the PVC at runtime.
             - if [ ! -f /opt/data/config.yaml ]; then cp /config/config.yaml /opt/data/config.yaml; fi; chmod go-w /opt/data
           volumeMounts:
             - name: config
@@ -38,6 +40,8 @@ spec:
           image: nousresearch/hermes-agent:v1.0.7
           imagePullPolicy: IfNotPresent
           args: ["gateway", "run"]
+          securityContext:
+            allowPrivilegeEscalation: false
           ports:
             - name: http
               containerPort: 9120
@@ -64,6 +68,13 @@ spec:
               port: 9120
             periodSeconds: 10
             timeoutSeconds: 3
+          livenessProbe:
+            httpGet:
+              path: /api/status
+              port: 9120
+            initialDelaySeconds: 30
+            periodSeconds: 30
+            timeoutSeconds: 5
           volumeMounts:
             - name: data
               mountPath: /opt/data
