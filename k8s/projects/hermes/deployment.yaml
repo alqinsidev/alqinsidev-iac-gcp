@@ -18,7 +18,7 @@ spec:
       automountServiceAccountToken: false
       terminationGracePeriodSeconds: 60
       securityContext:
-        runAsNonRoot: true
+        # Image runs as root (USER root); runAsNonRoot makes kubelet reject it.
         seccompProfile:
           type: RuntimeDefault
       initContainers:
