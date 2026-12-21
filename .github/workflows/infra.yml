@@ -14,6 +14,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: infra
+  cancel-in-progress: false
+
 env:
   WIF_PROVIDER: projects/1042386333602/locations/global/workloadIdentityPools/github/providers/github
   INFRA_SA: github-infra@project-2d423ce0-407d-47bf-a7f.iam.gserviceaccount.com

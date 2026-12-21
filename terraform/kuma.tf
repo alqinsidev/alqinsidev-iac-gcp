@@ -30,6 +30,7 @@ resource "google_compute_instance" "kuma" {
 
   tags                      = ["kuma"]
   allow_stopping_for_update = true
+  deletion_protection       = true
 
   metadata = {
     startup-script = templatefile("${path.module}/startup-kuma.sh", {
