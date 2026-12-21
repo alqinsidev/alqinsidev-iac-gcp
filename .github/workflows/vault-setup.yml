@@ -44,7 +44,7 @@ jobs:
           echo "policy vault-static-secrets: HTTP $code"
           { [ "$code" = "204" ] || [ "$code" = "200" ]; } || { cat /tmp/r.json; exit 1; }
 
-          role='{"bound_service_account_names":["default"],"bound_service_account_namespaces":["vault"],"policies":["vault-static-secrets"],"ttl":"1h"}'
+          role='{"bound_service_account_names":["default"],"bound_service_account_namespaces":["n8n","9router","hermes","redis"],"policies":["vault-static-secrets"],"ttl":"1h"}'
           code=$(post auth/kubernetes/role/vault-static-secrets "$role")
           echo "role vault-static-secrets: HTTP $code"
           { [ "$code" = "204" ] || [ "$code" = "200" ]; } || { cat /tmp/r.json; exit 1; }
