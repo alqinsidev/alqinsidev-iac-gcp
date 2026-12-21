@@ -152,6 +152,12 @@ resource "google_storage_bucket_iam_member" "hermes_transfer_vm" {
   member = "serviceAccount:${google_service_account.hermes_vm.email}"
 }
 
+resource "google_storage_bucket_iam_member" "hermes_transfer_infra" {
+  bucket = google_storage_bucket.hermes_transfer.name
+  role   = "roles/storage.bucketViewer"
+  member = "serviceAccount:${google_service_account.github_infra.email}"
+}
+
 resource "google_storage_bucket_iam_member" "hermes_transfer_deploy" {
   bucket = google_storage_bucket.hermes_transfer.name
   role   = "roles/storage.objectAdmin"
