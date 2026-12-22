@@ -3,7 +3,6 @@ set -euo pipefail
 umask 077
 
 PROJECT_ID="${project_id}"
-BUCKET="${bucket}"
 DATA_DIR=/srv/hermes/data
 ENV_FILE=/etc/hermes/hermes.env
 
