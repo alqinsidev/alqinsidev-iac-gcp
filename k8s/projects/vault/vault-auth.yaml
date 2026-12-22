@@ -18,7 +18,6 @@ spec:
   allowedNamespaces:
     - n8n
     - 9router
-    - hermes
     - redis
   kubernetes:
     role: vault-static-secrets
