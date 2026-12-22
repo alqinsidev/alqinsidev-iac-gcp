@@ -37,14 +37,6 @@ resource "google_service_account" "hermes_vm" {
   depends_on   = [google_project_service.enabled]
 }
 
-resource "google_storage_bucket" "hermes_transfer" {
-  name                        = "alqinsidev-hermes-transfer"
-  location                    = "ASIA"
-  uniform_bucket_level_access = true
-  public_access_prevention    = "enforced"
-  force_destroy               = false
-}
-
 resource "google_service_account" "github_infra" {
   account_id   = "github-infra"
   display_name = "GitHub Actions infra apply"
@@ -123,6 +115,12 @@ resource "google_service_account_iam_member" "github_infra_acts_as_vm_kuma" {
   member             = "serviceAccount:${google_service_account.github_infra.email}"
 }
 
+resource "google_service_account_iam_member" "github_infra_acts_as_hermes" {
+  service_account_id = google_service_account.hermes_vm.name
+  role               = "roles/iam.serviceAccountUser"
+  member             = "serviceAccount:${google_service_account.github_infra.email}"
+}
+
 resource "google_project_iam_member" "github_deploy_roles" {
   for_each = toset([
     "roles/iap.tunnelResourceAccessor",
@@ -146,20 +144,3 @@ resource "google_secret_manager_secret_iam_member" "hermes_origin_vm" {
   member    = "serviceAccount:${google_service_account.hermes_vm.email}"
 }
 
-resource "google_storage_bucket_iam_member" "hermes_transfer_vm" {
-  bucket = google_storage_bucket.hermes_transfer.name
-  role   = "roles/storage.objectAdmin"
-  member = "serviceAccount:${google_service_account.hermes_vm.email}"
-}
-
-resource "google_storage_bucket_iam_member" "hermes_transfer_infra" {
-  bucket = google_storage_bucket.hermes_transfer.name
-  role   = "roles/storage.bucketViewer"
-  member = "serviceAccount:${google_service_account.github_infra.email}"
-}
-
-resource "google_storage_bucket_iam_member" "hermes_transfer_deploy" {
-  bucket = google_storage_bucket.hermes_transfer.name
-  role   = "roles/storage.objectAdmin"
-  member = "serviceAccount:${google_service_account.github_deploy.email}"
-}

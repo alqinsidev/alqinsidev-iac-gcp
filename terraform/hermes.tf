@@ -47,7 +47,6 @@ resource "google_compute_instance" "hermes" {
   metadata = {
     startup-script = templatefile("${path.module}/startup-hermes.sh", {
       project_id = var.project_id
-      bucket     = google_storage_bucket.hermes_transfer.name
     })
   }
 }

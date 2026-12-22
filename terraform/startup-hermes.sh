@@ -107,6 +107,7 @@ Requires=docker.service
 TimeoutStartSec=0
 Restart=always
 RestartSec=10
+ExecStartPre=-/opt/hermes-vault-secrets.sh
 ExecStartPre=-/usr/bin/docker rm -f hermes
 ExecStart=/usr/bin/docker run --rm --name hermes --pull missing \
   --env-file /etc/hermes/hermes.env \
@@ -121,55 +122,70 @@ ExecStop=/usr/bin/docker stop -t 60 hermes
 WantedBy=multi-user.target
 UNIT
 
-cat > /opt/hermes-sync.sh <<SYNC
+# Vault is the single source of truth for the hermes API key (kv/hermes).
+# A read-only periodic token lives in /etc/hermes/vault.env (provisioned once
+# out of band). This script renews it, pulls kv/hermes, writes hermes.env and
+# restarts the gateway only when the value actually changed.
+cat > /opt/hermes-vault-secrets.sh <<'SCRIPT'
 #!/usr/bin/env bash
 set -euo pipefail
-BUCKET="${bucket}"
-PREFIX=hermes
-DATA_DIR=/srv/hermes/data
+
 ENV_FILE=/etc/hermes/hermes.env
-BASE="https://storage.googleapis.com/storage/v1/b/$BUCKET/o"
+VAULT_ENV=/etc/hermes/vault.env
+LOG_FILE=/srv/hermes/data/hermes-vault.log
+SECRET_PATH=hermes
 
-TOKEN=\$(curl -sH 'Metadata-Flavor: Google' \
-  http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token \
-  | python3 -c 'import sys,json;print(json.load(sys.stdin)["access_token"])')
+log() { printf '%s %s\n' "$(date -u +%FT%TZ)" "$*" >> "$LOG_FILE" 2>/dev/null || true; }
 
-code=\$(curl -s -o /dev/null -w "%%{http_code}" -H "Authorization: Bearer \$TOKEN" "\$BASE/\$PREFIX%2FREADY")
-if [ "\$code" != "200" ]; then exit 0; fi
+if [ ! -r "$VAULT_ENV" ]; then log "missing $VAULT_ENV"; exit 1; fi
+# shellcheck disable=SC1090
+. "$VAULT_ENV"
 
-TMP=\$(mktemp -d)
-trap 'rm -rf "\$TMP"' EXIT
-curl -sf -H "Authorization: Bearer \$TOKEN" "\$BASE/\$PREFIX%2Fdata.tar.gz?alt=media" -o "\$TMP/data.tar.gz"
-curl -sf -H "Authorization: Bearer \$TOKEN" "\$BASE/\$PREFIX%2Fhermes.env?alt=media" -o "\$TMP/hermes.env"
+curl -s -m 20 -o /dev/null -X POST -H "X-Vault-Token: $VAULT_TOKEN" \
+  "$VAULT_ADDR/v1/auth/token/renew-self" || true
 
-install -m 600 -o root -g root "\$TMP/hermes.env" "\$ENV_FILE"
-systemctl stop hermes.service || true
-find "\$DATA_DIR" -mindepth 1 -delete
-tar xzf "\$TMP/data.tar.gz" -C "\$DATA_DIR"
-chown -R 10000:10000 "\$DATA_DIR"
-systemctl enable --now hermes.service
-curl -sf -X DELETE -H "Authorization: Bearer \$TOKEN" "\$BASE/\$PREFIX%2FREADY" >/dev/null
-SYNC
-chmod 700 /opt/hermes-sync.sh
+secret=$(curl -fsS -m 20 -H "X-Vault-Token: $VAULT_TOKEN" \
+  "$VAULT_ADDR/v1/kv/data/$SECRET_PATH") || { log "fetch kv/$SECRET_PATH failed"; exit 1; }
 
-cat > /etc/systemd/system/hermes-sync.service <<'UNIT'
+key=$(python3 -c 'import json,sys; print(json.load(sys.stdin)["data"]["data"].get("NINEROUTER_API_KEY",""))' <<< "$secret")
+if [ -z "$key" ]; then log "NINEROUTER_API_KEY missing or empty in kv/$SECRET_PATH"; exit 1; fi
+
+tmp=$(mktemp)
+trap 'rm -f "$tmp"' EXIT
+( umask 077; printf 'NINEROUTER_API_KEY=%s\n' "$key" > "$tmp" )
+
+if cmp -s "$tmp" "$ENV_FILE"; then
+  log "unchanged"
+  exit 0
+fi
+
+install -m 600 -o root -g root "$tmp" "$ENV_FILE"
+log "env updated from kv/$SECRET_PATH"
+if systemctl is-active --quiet hermes.service; then
+  systemctl restart hermes.service
+  log "hermes.service restarted"
+fi
+SCRIPT
+chmod 700 /opt/hermes-vault-secrets.sh
+
+cat > /etc/systemd/system/hermes-vault.service <<'UNIT'
 [Unit]
-Description=Pull a hermes migration bundle from GCS when ready
-After=network-online.target docker.service
+Description=Refresh hermes secrets from Vault
+After=network-online.target
 Wants=network-online.target
 
 [Service]
 Type=oneshot
-ExecStart=/opt/hermes-sync.sh
+ExecStart=/opt/hermes-vault-secrets.sh
 UNIT
 
-cat > /etc/systemd/system/hermes-sync.timer <<'UNIT'
+cat > /etc/systemd/system/hermes-vault.timer <<'UNIT'
 [Unit]
-Description=Hermes migration sync check
+Description=Periodic hermes secret refresh from Vault
 
 [Timer]
-OnBootSec=30s
-OnUnitActiveSec=60s
+OnBootSec=45s
+OnUnitActiveSec=300s
 Persistent=true
 
 [Install]
@@ -177,7 +193,10 @@ WantedBy=timers.target
 UNIT
 
 systemctl daemon-reload
-systemctl enable --now hermes-sync.timer
+# the one-shot migration puller is gone: the transfer bucket was removed
+systemctl disable --now hermes-sync.timer 2>/dev/null || true
+rm -f /opt/hermes-sync.sh /etc/systemd/system/hermes-sync.service /etc/systemd/system/hermes-sync.timer
+systemctl enable --now hermes-vault.timer
 
 if [ -f "$DATA_DIR/config.yaml" ] && [ -f "$ENV_FILE" ]; then
   systemctl enable --now hermes.service
