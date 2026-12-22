@@ -121,10 +121,11 @@ ExecStop=/usr/bin/docker stop -t 60 hermes
 WantedBy=multi-user.target
 UNIT
 
-# Vault is the single source of truth for the hermes API key (kv/hermes).
-# A read-only periodic token lives in /etc/hermes/vault.env (provisioned once
-# out of band). This script renews it, pulls kv/hermes, writes hermes.env and
-# restarts the gateway only when the value actually changed.
+# Vault is the single source of truth for the hermes env (kv/hermes): every key
+# in that secret is rendered into /etc/hermes/hermes.env. A read-only periodic
+# token lives in /etc/hermes/vault.env (provisioned once out of band). This
+# script renews it, pulls kv/hermes, writes hermes.env and restarts the gateway
+# only when the rendered env actually changed.
 cat > /opt/hermes-vault-secrets.sh <<'SCRIPT'
 #!/usr/bin/env bash
 set -euo pipefail
@@ -146,12 +147,23 @@ curl -s -m 20 -o /dev/null -X POST -H "X-Vault-Token: $VAULT_TOKEN" \
 secret=$(curl -fsS -m 20 -H "X-Vault-Token: $VAULT_TOKEN" \
   "$VAULT_ADDR/v1/kv/data/$SECRET_PATH") || { log "fetch kv/$SECRET_PATH failed"; exit 1; }
 
-key=$(python3 -c 'import json,sys; print(json.load(sys.stdin)["data"]["data"].get("NINEROUTER_API_KEY",""))' <<< "$secret")
-if [ -z "$key" ]; then log "NINEROUTER_API_KEY missing or empty in kv/$SECRET_PATH"; exit 1; fi
+key=$(python3 -c '
+import json, re, sys
+d = json.load(sys.stdin)["data"]["data"]
+ok = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+out = []
+for k, v in sorted(d.items()):
+    if not ok.match(k) or not isinstance(v, str) or "\n" in v:
+        sys.stderr.write("invalid env entry: %r\n" % (k,))
+        sys.exit(1)
+    out.append(k + "=" + v)
+print("\n".join(out))
+' <<< "$secret") || { log "invalid entries in kv/$SECRET_PATH"; exit 1; }
+if [ -z "$key" ]; then log "kv/$SECRET_PATH is empty"; exit 1; fi
 
 tmp=$(mktemp)
 trap 'rm -f "$tmp"' EXIT
-( umask 077; printf 'NINEROUTER_API_KEY=%s\n' "$key" > "$tmp" )
+( umask 077; printf '%s\n' "$key" > "$tmp" )
 
 if cmp -s "$tmp" "$ENV_FILE"; then
   log "unchanged"
