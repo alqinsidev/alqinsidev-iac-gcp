@@ -1,0 +1,52 @@
+name: migration-status
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  WIF_PROVIDER: projects/1042386333602/locations/global/workloadIdentityPools/github/providers/github
+  DEPLOY_SA: github-deploy@project-2d423ce0-407d-47bf-a7f.iam.gserviceaccount.com
+  PROJECT: project-2d423ce0-407d-47bf-a7f
+  ZONE: asia-southeast2-a
+  CLUSTER_HOST: k3s.alqinsidev.net
+
+jobs:
+  status:
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ env.WIF_PROVIDER }}
+          service_account: ${{ env.DEPLOY_SA }}
+      - name: VM and bucket
+        run: |
+          set -euo pipefail
+          echo "== instance"
+          gcloud compute instances describe hermes --zone "$ZONE" --project "$PROJECT" \
+            --format='value(name,status,machineType.basename(),networkInterfaces[0].accessConfigs[0].natIP)' || true
+          echo "== disks"
+          gcloud compute disks list --project "$PROJECT" --format='value(name,sizeGb,status,users.basename())' | grep -E 'hermes|NAME' || true
+          echo "== bucket"
+          gcloud storage ls -l gs://alqinsidev-hermes-transfer/hermes/ || true
+      - name: Cluster state
+        run: |
+          set -euo pipefail
+          gcloud secrets versions access latest --secret=kubeconfig > "$RUNNER_TEMP/kubeconfig"
+          export KUBECONFIG="$RUNNER_TEMP/kubeconfig"
+          gcloud compute start-iap-tunnel k3s 6443 --local-host-port=localhost:6443 \
+            --zone="$ZONE" --project="$PROJECT" > "$RUNNER_TEMP/tunnel.log" 2>&1 &
+          for i in $(seq 1 30); do (echo > /dev/tcp/localhost/6443) 2>/dev/null && break; sleep 1; done
+          k() { kubectl --tls-server-name="$CLUSTER_HOST" "$@"; }
+          echo "== hermes deployment"
+          k -n hermes get deploy,rs,pods -o wide 2>&1 | head -20
+          echo "== all pods"
+          k get pods -A 2>&1 | grep -vE 'kube-system|kube-node-lease|kube-public' | head -25
+          echo "== hermes pvc"
+          k -n hermes get pvc 2>&1 | head -5
