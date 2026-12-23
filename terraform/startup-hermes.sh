@@ -165,6 +165,20 @@ tmp=$(mktemp)
 trap 'rm -f "$tmp"' EXIT
 ( umask 077; printf '%s\n' "$key" > "$tmp" )
 
+# GH_TOKEN is stripped from Hermes child processes (Tier-1 secret), so git gets
+# it from a token file via the credential helper instead of the environment.
+GH_FILE=/srv/hermes/data/profiles/zeref/home/.github_token
+gh_tok=$(sed -n 's/^GH_TOKEN=//p' "$tmp" | head -1)
+if [ -n "$gh_tok" ]; then
+  gh_tmp=$(mktemp)
+  ( umask 077; printf '%s' "$gh_tok" > "$gh_tmp" )
+  if ! cmp -s "$gh_tmp" "$GH_FILE" 2>/dev/null; then
+    install -m 600 -o 10000 -g 10000 "$gh_tmp" "$GH_FILE"
+    log "github token updated"
+  fi
+  rm -f "$gh_tmp"
+fi
+
 if cmp -s "$tmp" "$ENV_FILE"; then
   log "unchanged"
   exit 0
