@@ -20,6 +20,7 @@ spec:
     - n8n
     - postgres
     - redis
+    - shuri
   kubernetes:
     role: vault-static-secrets
     serviceAccount: default
