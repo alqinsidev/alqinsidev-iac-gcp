@@ -1,0 +1,13 @@
+resources:
+  - namespace.yaml
+  - quota.yaml
+  - deployment-api.yaml
+  - deployment-web.yaml
+  - service.yaml
+  - vault-static-secret.yaml
+  - ingressroute.yaml
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: shuri
+    includeSelectors: false
+    includeTemplates: false

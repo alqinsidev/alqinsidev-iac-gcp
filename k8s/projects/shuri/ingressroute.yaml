@@ -1,0 +1,54 @@
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: redirect-https
+  namespace: shuri
+spec:
+  redirectScheme:
+    scheme: https
+    permanent: true
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: shuri-web
+  namespace: shuri
+spec:
+  entryPoints:
+    - web
+  routes:
+    - match: Host(`shuri.harassa.my.id`)
+      kind: Rule
+      middlewares:
+        - name: redirect-https
+      services:
+        - name: shuri-web
+          port: 80
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: shuri-tls
+  namespace: shuri
+spec:
+  entryPoints:
+    - websecure
+  routes:
+    - match: Host(`shuri.harassa.my.id`) && PathPrefix(`/api`)
+      kind: Rule
+      priority: 200
+      services:
+        - name: shuri-api
+          port: 80
+    - match: Host(`shuri.harassa.my.id`) && (Path(`/healthz`) || Path(`/readyz`))
+      kind: Rule
+      priority: 200
+      services:
+        - name: shuri-api
+          port: 80
+    - match: Host(`shuri.harassa.my.id`)
+      kind: Rule
+      services:
+        - name: shuri-web
+          port: 80
+  tls: {}
