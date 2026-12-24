@@ -16,10 +16,10 @@ spec:
   method: kubernetes
   mount: kubernetes
   allowedNamespaces:
-    - n8n
     - 9router
-    - redis
+    - n8n
     - postgres
+    - redis
   kubernetes:
     role: vault-static-secrets
     serviceAccount: default
