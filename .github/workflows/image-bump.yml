@@ -1,0 +1,95 @@
+name: image-bump
+
+# Hands-off image deploy: the app repo dispatches {"event_type":"shuri-image","client_payload":{"sha":"<commit>"}}
+# after its images are pushed. This workflow bumps the pinned tags, commits, and applies to the cluster
+# without going through deploy.yml (the GITHUB_TOKEN push does not trigger other workflows).
+on:
+  repository_dispatch:
+    types: [shuri-image]
+
+concurrency:
+  group: shuri-image-bump
+  cancel-in-progress: false
+
+env:
+  WIF_PROVIDER: projects/1042386333602/locations/global/workloadIdentityPools/github/providers/github
+  DEPLOY_SA: github-deploy@project-2d423ce0-407d-47bf-a7f.iam.gserviceaccount.com
+  PROJECT: project-2d423ce0-407d-47bf-a7f
+  ZONE: asia-southeast2-a
+  CLUSTER_HOST: k3s.alqinsidev.net
+
+jobs:
+  bump:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Update image tags
+        id: bump
+        env:
+          APP_SHA: ${{ github.event.client_payload.sha }}
+        run: |
+          echo "$APP_SHA" | grep -Eq '^[0-9a-f]{40}$' || { echo "invalid sha"; exit 1; }
+          sed -i -E "s#(ghcr\.io/alqinsidev/shuri-(api|migrate|web):)[0-9a-f]{40}#\1${APP_SHA}#g" \
+            k8s/projects/shuri/deployment-api.yaml k8s/projects/shuri/deployment-web.yaml
+          n=$(grep -hE "ghcr\.io/alqinsidev/shuri-(api|migrate|web):${APP_SHA}" \
+            k8s/projects/shuri/deployment-api.yaml k8s/projects/shuri/deployment-web.yaml | wc -l)
+          echo "pinned refs: $n"
+          [ "$n" -eq 3 ] || { echo "expected 3 image refs"; exit 1; }
+          kubectl kustomize k8s/projects/shuri > /dev/null
+          if git diff --quiet; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Commit and push
+        if: steps.bump.outputs.changed == 'true'
+        env:
+          APP_SHA: ${{ github.event.client_payload.sha }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add k8s/projects/shuri
+          git commit -m "chore(shuri): bump images to ${APP_SHA:0:7} [skip ci]"
+          git pull --rebase origin main
+          git push origin main
+      - uses: google-github-actions/auth@v3
+        if: steps.bump.outputs.changed == 'true'
+        with:
+          workload_identity_provider: ${{ env.WIF_PROVIDER }}
+          service_account: ${{ env.DEPLOY_SA }}
+      - name: Start IAP tunnel and load kubeconfig
+        if: steps.bump.outputs.changed == 'true'
+        run: |
+          gcloud secrets versions access latest --secret=kubeconfig > "$RUNNER_TEMP/kubeconfig"
+          export KUBECONFIG="$RUNNER_TEMP/kubeconfig"
+          echo "KUBECONFIG=$KUBECONFIG" >> "$GITHUB_ENV"
+          gcloud compute start-iap-tunnel k3s 6443 --local-host-port=localhost:6443 \
+            --zone="$ZONE" --project="$PROJECT" > "$RUNNER_TEMP/tunnel.log" 2>&1 &
+          for i in $(seq 1 30); do
+            (echo > /dev/tcp/localhost/6443) 2>/dev/null && break
+            sleep 1
+          done
+          kubectl --tls-server-name="$CLUSTER_HOST" get nodes
+      - name: Apply
+        if: steps.bump.outputs.changed == 'true'
+        run: |
+          k() { kubectl --tls-server-name="$CLUSTER_HOST" "$@"; }
+          k apply -k k8s/projects/shuri
+          for d in shuri-api shuri-web; do
+            if ! k -n shuri rollout status deployment/"$d" --timeout=180s; then
+              echo "::group::rollout diagnostics ($d)"
+              k -n shuri get pods -o wide || true
+              k -n shuri get events --sort-by=.lastTimestamp | tail -30 || true
+              for pod in $(k -n shuri get pods -o name | cut -d/ -f2); do
+                k -n shuri describe pod "$pod" | tail -40 || true
+                k -n shuri logs "$pod" --all-containers --tail=40 || true
+              done
+              echo "::endgroup::"
+              exit 1
+            fi
+          done
