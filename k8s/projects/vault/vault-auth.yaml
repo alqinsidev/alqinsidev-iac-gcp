@@ -19,6 +19,7 @@ spec:
     - n8n
     - 9router
     - redis
+    - postgres
   kubernetes:
     role: vault-static-secrets
     serviceAccount: default

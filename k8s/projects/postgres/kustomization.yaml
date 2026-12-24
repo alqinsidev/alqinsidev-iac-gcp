@@ -1,0 +1,12 @@
+resources:
+  - namespace.yaml
+  - quota.yaml
+  - pvc.yaml
+  - deployment.yaml
+  - service.yaml
+  - vault-static-secret.yaml
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: postgres
+    includeSelectors: false
+    includeTemplates: false
