@@ -43,6 +43,15 @@ resource "cloudflare_dns_record" "kuma" {
   proxied = true
 }
 
+resource "cloudflare_dns_record" "shuri" {
+  zone_id = var.cloudflare_harassa_zone_id
+  name    = "shuri.harassa.my.id"
+  type    = "A"
+  content = google_compute_address.k3s.address
+  ttl     = 1
+  proxied = true
+}
+
 resource "cloudflare_dns_record" "vault" {
   zone_id = var.cloudflare_zone_id
   name    = "vault.alqinsidev.net"
@@ -54,7 +63,7 @@ resource "cloudflare_dns_record" "vault" {
 
 resource "cloudflare_origin_ca_certificate" "origin" {
   csr                = file("${path.module}/origin.csr")
-  hostnames          = ["*.${var.cloudflare_zone_name}", var.cloudflare_zone_name, var.cluster_host]
+  hostnames          = ["*.${var.cloudflare_zone_name}", var.cloudflare_zone_name, var.cluster_host, "*.harassa.my.id", "harassa.my.id"]
   request_type       = "origin-ecc"
   requested_validity = 5475
   zone_id            = var.cloudflare_zone_id

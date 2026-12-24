@@ -27,6 +27,10 @@ variable "cloudflare_zone_name" {
   default = "alqinsidev.net"
 }
 
+variable "cloudflare_harassa_zone_id" {
+  type = string
+}
+
 variable "k3s_version" {
   type    = string
   default = "v1.37.3+k3s1"

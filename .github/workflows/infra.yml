@@ -23,6 +23,7 @@ env:
   INFRA_SA: github-infra@project-2d423ce0-407d-47bf-a7f.iam.gserviceaccount.com
   TF_VAR_cluster_host: k3s.alqinsidev.net
   TF_VAR_cloudflare_zone_id: 1069d40fc70998eab2de1294ae5d2a14
+  TF_VAR_cloudflare_harassa_zone_id: f18b068c6d9297aeae76b91561e603d1
 
 jobs:
   validate:
