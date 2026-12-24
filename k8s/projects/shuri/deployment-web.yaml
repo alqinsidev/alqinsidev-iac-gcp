@@ -23,7 +23,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: web
-          image: ghcr.io/alqinsidev/shuri-web:60c23d16a03e04ccaf2105ba69bdcd451f9887ba
+          image: ghcr.io/alqinsidev/shuri-web:993d67e668e76cddd4c3a70b2c48b3e0de2a637a
           ports:
             - containerPort: 8080
           resources:
