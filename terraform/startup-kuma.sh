@@ -96,3 +96,74 @@ docker run -d --name uptime-kuma --restart=always \
   -v /opt/uptime-kuma:/app/data \
   "louislam/uptime-kuma:$KUMA_VERSION"
 docker image prune -f >/dev/null 2>&1 || true
+
+# BEGIN origin-cert-refresh
+cat > /opt/origin-cert-refresh.sh <<'SCRIPT'
+#!/usr/bin/env bash
+set -euo pipefail
+
+CERT=/etc/nginx/kuma/tls.crt
+KEY=/etc/nginx/kuma/tls.key
+
+TOKEN=$(curl -fsS -H 'Metadata-Flavor: Google' \
+  'http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token' \
+  | python3 -c 'import sys,json;print(json.load(sys.stdin)["access_token"])')
+PROJECT_ID=$(curl -fsS -H 'Metadata-Flavor: Google' \
+  'http://metadata.google.internal/computeMetadata/v1/project/project-id')
+
+fetch_secret() {
+  curl -fsS -H "Authorization: Bearer $TOKEN" \
+    "https://secretmanager.googleapis.com/v1/projects/$PROJECT_ID/secrets/$1/versions/latest:access" \
+    | python3 -c 'import sys,json,base64;print(base64.b64decode(json.load(sys.stdin)["payload"]["data"]).decode(),end="")'
+}
+
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+fetch_secret origin-ca-cert > "$tmp/tls.crt"
+fetch_secret origin-ca-key > "$tmp/tls.key"
+
+if cmp -s "$tmp/tls.crt" "$CERT" && cmp -s "$tmp/tls.key" "$KEY"; then
+  exit 0
+fi
+
+cp "$CERT" "$tmp/old.crt"
+cp "$KEY" "$tmp/old.key"
+install -m 600 -o root -g root "$tmp/tls.crt" "$CERT"
+install -m 600 -o root -g root "$tmp/tls.key" "$KEY"
+if ! nginx -t >/dev/null 2>&1; then
+  install -m 600 -o root -g root "$tmp/old.crt" "$CERT"
+  install -m 600 -o root -g root "$tmp/old.key" "$KEY"
+  exit 1
+fi
+systemctl reload nginx
+SCRIPT
+chmod 700 /opt/origin-cert-refresh.sh
+
+cat > /etc/systemd/system/origin-cert-refresh.service <<'UNIT'
+[Unit]
+Description=Refresh origin TLS certificate from Secret Manager
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/opt/origin-cert-refresh.sh
+UNIT
+
+cat > /etc/systemd/system/origin-cert-refresh.timer <<'UNIT'
+[Unit]
+Description=Periodic origin TLS certificate refresh
+
+[Timer]
+OnBootSec=45s
+OnUnitActiveSec=300s
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+UNIT
+
+systemctl daemon-reload
+systemctl enable --now origin-cert-refresh.timer
+/opt/origin-cert-refresh.sh
+# END origin-cert-refresh

@@ -62,8 +62,9 @@ resource "cloudflare_dns_record" "vault" {
 }
 
 resource "cloudflare_origin_ca_certificate" "origin" {
+  # Provider diffs hostnames as an ordered list; CF API returns sorted order.
   csr                = file("${path.module}/origin.csr")
-  hostnames          = ["*.${var.cloudflare_zone_name}", var.cloudflare_zone_name, var.cluster_host, "*.harassa.my.id", "harassa.my.id"]
+  hostnames          = sort(["*.${var.cloudflare_zone_name}", var.cloudflare_zone_name, var.cluster_host, "*.harassa.my.id", "harassa.my.id"])
   request_type       = "origin-ecc"
   requested_validity = 5475
   zone_id            = var.cloudflare_zone_id

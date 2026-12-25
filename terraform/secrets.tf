@@ -47,3 +47,19 @@ resource "google_secret_manager_secret_iam_member" "kubeconfig_deploy" {
   role      = "roles/secretmanager.secretAccessor"
   member    = "serviceAccount:${google_service_account.github_deploy.email}"
 }
+
+resource "google_secret_manager_secret_iam_member" "origin_cert_infra" {
+  secret_id = google_secret_manager_secret.secrets["origin-ca-cert"].id
+  role      = "roles/secretmanager.secretVersionAdder"
+  member    = "serviceAccount:${google_service_account.github_infra.email}"
+}
+
+# Keep the origin cert consumers read in sync with Terraform-managed cert.
+resource "google_secret_manager_secret_version" "origin_cert" {
+  secret      = google_secret_manager_secret.secrets["origin-ca-cert"].id
+  secret_data = cloudflare_origin_ca_certificate.origin.certificate
+
+  lifecycle {
+    create_before_destroy = true
+  }
+}
