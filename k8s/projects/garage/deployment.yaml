@@ -24,7 +24,12 @@ spec:
         - name: garage
           image: dxflrs/garage:v2.6.0
           command: ["/garage"]
-          args: ["server", "--single-node", "--default-bucket"]
+          # Fresh PVC needs a one-time bootstrap from a shell in the pod:
+          #   /garage layout assign -z dc1 -c 4GB <node-id> && /garage layout apply --version 1
+          #   /garage key import <ACCESS_KEY_ID> <SECRET_ACCESS_KEY> -n default
+          #   /garage bucket create shared && /garage bucket allow --read --write --owner shared --key <ACCESS_KEY_ID>
+          # No --single-node flag: it refuses to start once the layout version is above 1.
+          args: ["server"]
           ports:
             - containerPort: 3900
             - containerPort: 3903
