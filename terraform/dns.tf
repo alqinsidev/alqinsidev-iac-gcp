@@ -52,6 +52,15 @@ resource "cloudflare_dns_record" "shuri" {
   proxied = true
 }
 
+resource "cloudflare_dns_record" "login" {
+  zone_id = var.cloudflare_zone_id
+  name    = "login.alqinsidev.net"
+  type    = "A"
+  content = google_compute_address.k3s.address
+  ttl     = 1
+  proxied = true
+}
+
 resource "cloudflare_dns_record" "vault" {
   zone_id = var.cloudflare_zone_id
   name    = "vault.alqinsidev.net"

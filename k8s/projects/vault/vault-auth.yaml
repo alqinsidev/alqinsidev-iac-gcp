@@ -17,6 +17,7 @@ spec:
   mount: kubernetes
   allowedNamespaces:
     - 9router
+    - dex
     - garage
     - n8n
     - postgres
