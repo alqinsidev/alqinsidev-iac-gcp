@@ -1,0 +1,14 @@
+resources:
+  - namespace.yaml
+  - configmap.yaml
+  - quota.yaml
+  - pvc.yaml
+  - deployment.yaml
+  - service.yaml
+  - ingressroute.yaml
+  - vault-static-secret.yaml
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: dex
+    includeSelectors: false
+    includeTemplates: false
