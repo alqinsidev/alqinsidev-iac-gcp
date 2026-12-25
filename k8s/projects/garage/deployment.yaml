@@ -23,6 +23,7 @@ spec:
       containers:
         - name: garage
           image: dxflrs/garage:v2.6.0
+          command: ["/garage"]
           args: ["server", "--single-node", "--default-bucket"]
           ports:
             - containerPort: 3900
