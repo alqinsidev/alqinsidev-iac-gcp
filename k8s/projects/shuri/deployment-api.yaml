@@ -26,7 +26,7 @@ spec:
           type: RuntimeDefault
       initContainers:
         - name: migrate
-          image: ghcr.io/alqinsidev/shuri-migrate:b58ddd65c76627862a2b4413fce764bd12cd2b98
+          image: ghcr.io/alqinsidev/shuri-migrate:978986211946a850ffa73b609ae7310aac6366d5
           args:
             - -path=/migrations
             - -database=$(DATABASE_URL)
@@ -48,7 +48,7 @@ spec:
             allowPrivilegeEscalation: false
       containers:
         - name: api
-          image: ghcr.io/alqinsidev/shuri-api:b58ddd65c76627862a2b4413fce764bd12cd2b98
+          image: ghcr.io/alqinsidev/shuri-api:978986211946a850ffa73b609ae7310aac6366d5
           ports:
             - containerPort: 8080
           env:
