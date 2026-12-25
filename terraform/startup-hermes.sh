@@ -114,7 +114,7 @@ ExecStart=/usr/bin/docker run --rm --name hermes --pull missing \
   -v /srv/hermes/data:/opt/data \
   -p 127.0.0.1:9120:9120 \
   --shm-size 1g \
-  nousresearch/hermes-agent:v1.0.7 gateway run
+  nousresearch/hermes-agent:v1.1.1 gateway run
 ExecStop=/usr/bin/docker stop -t 60 hermes
 
 [Install]
