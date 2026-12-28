@@ -5,7 +5,7 @@ name: image-bump
 # without going through deploy.yml (the GITHUB_TOKEN push does not trigger other workflows).
 on:
   repository_dispatch:
-    types: [shuri-image]
+    types: [shuri-image, alqinsi-land-image]
 
 concurrency:
   group: shuri-image-bump

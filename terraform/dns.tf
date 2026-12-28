@@ -79,6 +79,15 @@ resource "cloudflare_origin_ca_certificate" "origin" {
   zone_id            = var.cloudflare_zone_id
 }
 
+resource "cloudflare_dns_record" "land" {
+  zone_id = var.cloudflare_zone_id
+  name    = "land.alqinsidev.net"
+  type    = "A"
+  content = google_compute_address.k3s.address
+  ttl     = 1
+  proxied = true
+}
+
 resource "cloudflare_dns_record" "s3" {
   zone_id = var.cloudflare_zone_id
   name    = "s3.alqinsidev.net"

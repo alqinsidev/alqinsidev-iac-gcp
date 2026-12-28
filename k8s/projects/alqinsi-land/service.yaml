@@ -1,0 +1,11 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: alqinsi-land-web
+  namespace: alqinsi-land
+spec:
+  selector:
+    app: alqinsi-land-web
+  ports:
+    - port: 80
+      targetPort: 8080

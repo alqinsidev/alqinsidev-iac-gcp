@@ -1,0 +1,52 @@
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: redirect-https
+  namespace: alqinsi-land
+spec:
+  redirectScheme:
+    scheme: https
+    permanent: true
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: compress
+  namespace: alqinsi-land
+spec:
+  compress: {}
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: alqinsi-land-web
+  namespace: alqinsi-land
+spec:
+  entryPoints:
+    - web
+  routes:
+    - match: Host(`land.alqinsidev.net`)
+      kind: Rule
+      middlewares:
+        - name: redirect-https
+      services:
+        - name: alqinsi-land-web
+          port: 80
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: alqinsi-land-tls
+  namespace: alqinsi-land
+spec:
+  entryPoints:
+    - websecure
+  routes:
+    - match: Host(`land.alqinsidev.net`)
+      kind: Rule
+      middlewares:
+        - name: compress
+      services:
+        - name: alqinsi-land-web
+          port: 80
+  tls: {}
