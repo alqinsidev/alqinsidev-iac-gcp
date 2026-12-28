@@ -5,10 +5,10 @@ resources:
   - pvc.yaml
   - deployment.yaml
   - service.yaml
+  - ingressroute.yaml
   - vault-static-secret.yaml
 labels:
   - pairs:
       app.kubernetes.io/part-of: garage
     includeSelectors: false
     includeTemplates: false
-ingressroute.yaml
