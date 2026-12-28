@@ -11,3 +11,4 @@ labels:
       app.kubernetes.io/part-of: garage
     includeSelectors: false
     includeTemplates: false
+ingressroute.yaml
