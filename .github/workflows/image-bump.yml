@@ -8,7 +8,7 @@ on:
     types: [shuri-image, alqinsi-land-image]
 
 concurrency:
-  group: shuri-image-bump
+  group: image-bump-${{ github.event.action }}
   cancel-in-progress: false
 
 env:
@@ -32,15 +32,40 @@ jobs:
         id: bump
         env:
           APP_SHA: ${{ github.event.client_payload.sha }}
+          EVENT: ${{ github.event.action }}
         run: |
           echo "$APP_SHA" | grep -Eq '^[0-9a-f]{40}$' || { echo "invalid sha"; exit 1; }
-          sed -i -E "s#(ghcr\.io/alqinsidev/shuri-(api|migrate|web):)[0-9a-f]{40}#\1${APP_SHA}#g" \
-            k8s/projects/shuri/deployment-api.yaml k8s/projects/shuri/deployment-web.yaml
-          n=$(grep -hE "ghcr\.io/alqinsidev/shuri-(api|migrate|web):${APP_SHA}" \
-            k8s/projects/shuri/deployment-api.yaml k8s/projects/shuri/deployment-web.yaml | wc -l)
-          echo "pinned refs: $n"
-          [ "$n" -eq 3 ] || { echo "expected 3 image refs"; exit 1; }
-          kubectl kustomize k8s/projects/shuri > /dev/null
+          case "$EVENT" in
+            shuri-image)
+              sed -i -E "s#(ghcr\.io/alqinsidev/shuri-(api|migrate|web):)[0-9a-f]{40}#\1${APP_SHA}#g" \
+                k8s/projects/shuri/deployment-api.yaml k8s/projects/shuri/deployment-web.yaml
+              n=$(grep -hE "ghcr\.io/alqinsidev/shuri-(api|migrate|web):${APP_SHA}" \
+                k8s/projects/shuri/deployment-api.yaml k8s/projects/shuri/deployment-web.yaml | wc -l)
+              echo "pinned refs: $n"
+              [ "$n" -eq 3 ] || { echo "expected 3 image refs"; exit 1; }
+              project=shuri
+              deployments="shuri-api shuri-web"
+              ;;
+            alqinsi-land-image)
+              sed -i -E "s#(ghcr\.io/alqinsidev/alqinsi-land-web:)[0-9a-f]{40}#\1${APP_SHA}#g" \
+                k8s/projects/alqinsi-land/deployment.yaml
+              n=$(grep -cE "ghcr\.io/alqinsidev/alqinsi-land-web:${APP_SHA}" \
+                k8s/projects/alqinsi-land/deployment.yaml)
+              echo "pinned refs: $n"
+              [ "$n" -eq 1 ] || { echo "expected 1 image ref"; exit 1; }
+              project=alqinsi-land
+              deployments="alqinsi-land-web"
+              ;;
+            *)
+              echo "unknown event: $EVENT"
+              exit 1
+              ;;
+          esac
+          kubectl kustomize "k8s/projects/$project" > /dev/null
+          {
+            echo "project=$project"
+            echo "deployments=$deployments"
+          } >> "$GITHUB_OUTPUT"
           if git diff --quiet; then
             echo "changed=false" >> "$GITHUB_OUTPUT"
           else
@@ -50,11 +75,12 @@ jobs:
         if: steps.bump.outputs.changed == 'true'
         env:
           APP_SHA: ${{ github.event.client_payload.sha }}
+          PROJECT_NAME: ${{ steps.bump.outputs.project }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add k8s/projects/shuri
-          git commit -m "chore(shuri): bump images to ${APP_SHA:0:7} [skip ci]"
+          git add "k8s/projects/${PROJECT_NAME}"
+          git commit -m "chore(${PROJECT_NAME}): bump images to ${APP_SHA:0:7} [skip ci]"
           git pull --rebase origin main
           git push origin main
       - uses: google-github-actions/auth@v3
@@ -77,17 +103,20 @@ jobs:
           kubectl --tls-server-name="$CLUSTER_HOST" get nodes
       - name: Apply
         if: steps.bump.outputs.changed == 'true'
+        env:
+          PROJECT_NAME: ${{ steps.bump.outputs.project }}
+          DEPLOYMENTS: ${{ steps.bump.outputs.deployments }}
         run: |
           k() { kubectl --tls-server-name="$CLUSTER_HOST" "$@"; }
-          k apply -k k8s/projects/shuri
-          for d in shuri-api shuri-web; do
-            if ! k -n shuri rollout status deployment/"$d" --timeout=180s; then
+          k apply -k "k8s/projects/$PROJECT_NAME"
+          for d in $DEPLOYMENTS; do
+            if ! k -n "$PROJECT_NAME" rollout status deployment/"$d" --timeout=180s; then
               echo "::group::rollout diagnostics ($d)"
-              k -n shuri get pods -o wide || true
-              k -n shuri get events --sort-by=.lastTimestamp | tail -30 || true
-              for pod in $(k -n shuri get pods -o name | cut -d/ -f2); do
-                k -n shuri describe pod "$pod" | tail -40 || true
-                k -n shuri logs "$pod" --all-containers --tail=40 || true
+              k -n "$PROJECT_NAME" get pods -o wide || true
+              k -n "$PROJECT_NAME" get events --sort-by=.lastTimestamp | tail -30 || true
+              for pod in $(k -n "$PROJECT_NAME" get pods -o name | cut -d/ -f2); do
+                k -n "$PROJECT_NAME" describe pod "$pod" | tail -40 || true
+                k -n "$PROJECT_NAME" logs "$pod" --all-containers --tail=40 || true
               done
               echo "::endgroup::"
               exit 1
