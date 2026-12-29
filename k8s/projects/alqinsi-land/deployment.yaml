@@ -23,7 +23,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: web
-          image: ghcr.io/alqinsidev/alqinsi-land-web:6f4866142597dae7f8d5f6dd14db17d888c4ff66
+          image: ghcr.io/alqinsidev/alqinsi-land-web:7b320e6795b5327fe2d9ae83c3a5f6dbd246c08e
           ports:
             - containerPort: 8080
           resources:
