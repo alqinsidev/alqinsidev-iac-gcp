@@ -25,7 +25,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: cuegen
-          image: ghcr.io/alqinsidev/soundtrack-engine:0cfebc04dacb52a1dadb7177d4ead9df9a3ee66c
+          image: ghcr.io/alqinsidev/soundtrack-engine:f1ab3cf9791703069c33815cd73c11c735a5648e
           ports:
             - containerPort: 8077
           env:
