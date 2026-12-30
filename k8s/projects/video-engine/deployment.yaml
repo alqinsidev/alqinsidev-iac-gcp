@@ -25,7 +25,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: studio
-          image: ghcr.io/alqinsidev/video-engine:b70b79746429ddd88c94e1d14ec181a558aad06b
+          image: ghcr.io/alqinsidev/video-engine:16e43b5047f41ca5fb2496d2db0f0fce3a3c1235
           ports:
             - containerPort: 8080
           env:
