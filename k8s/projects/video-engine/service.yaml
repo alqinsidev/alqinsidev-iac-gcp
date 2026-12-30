@@ -1,0 +1,11 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: studio
+  namespace: video-engine
+spec:
+  selector:
+    app: studio
+  ports:
+    - port: 80
+      targetPort: 8080

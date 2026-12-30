@@ -1,0 +1,52 @@
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: redirect-https
+  namespace: video-engine
+spec:
+  redirectScheme:
+    scheme: https
+    permanent: true
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: compress
+  namespace: video-engine
+spec:
+  compress: {}
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: studio-web
+  namespace: video-engine
+spec:
+  entryPoints:
+    - web
+  routes:
+    - match: Host(`studio.alqinsidev.net`)
+      kind: Rule
+      middlewares:
+        - name: redirect-https
+      services:
+        - name: studio
+          port: 80
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: studio-tls
+  namespace: video-engine
+spec:
+  entryPoints:
+    - websecure
+  routes:
+    - match: Host(`studio.alqinsidev.net`)
+      kind: Rule
+      middlewares:
+        - name: compress
+      services:
+        - name: studio
+          port: 80
+  tls: {}

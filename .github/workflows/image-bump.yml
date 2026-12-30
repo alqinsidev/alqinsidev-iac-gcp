@@ -5,7 +5,7 @@ name: image-bump
 # without going through deploy.yml (the GITHUB_TOKEN push does not trigger other workflows).
 on:
   repository_dispatch:
-    types: [shuri-image, alqinsi-land-image, soundtrack-engine-image]
+    types: [shuri-image, alqinsi-land-image, soundtrack-engine-image, video-engine-image]
 
 concurrency:
   group: image-bump-${{ github.event.action }}
@@ -65,6 +65,16 @@ jobs:
               [ "$n" -eq 1 ] || { echo "expected 1 image ref"; exit 1; }
               project=soundtrack-engine
               deployments="cuegen"
+              ;;
+            video-engine-image)
+              sed -i -E "s#(ghcr\\.io/alqinsidev/video-engine:)[0-9a-f]{40}#\\1${APP_SHA}#g" \
+                k8s/projects/video-engine/deployment.yaml
+              n=$(grep -cE "ghcr\\.io/alqinsidev/video-engine:${APP_SHA}" \
+                k8s/projects/video-engine/deployment.yaml)
+              echo "pinned refs: $n"
+              [ "$n" -eq 1 ] || { echo "expected 1 image ref"; exit 1; }
+              project=video-engine
+              deployments="studio"
               ;;
             *)
               echo "unknown event: $EVENT"

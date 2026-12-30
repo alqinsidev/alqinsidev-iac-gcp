@@ -25,6 +25,7 @@ spec:
     - shuri
     - alqinsi-land
     - soundtrack-engine
+    - video-engine
   kubernetes:
     role: vault-static-secrets
     serviceAccount: default

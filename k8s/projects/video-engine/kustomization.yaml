@@ -1,0 +1,12 @@
+resources:
+  - namespace.yaml
+  - quota.yaml
+  - vault-static-secret.yaml
+  - deployment.yaml
+  - service.yaml
+  - ingressroute.yaml
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: video-engine
+    includeSelectors: false
+    includeTemplates: false

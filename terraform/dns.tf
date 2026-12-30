@@ -97,6 +97,21 @@ resource "cloudflare_dns_record" "s3" {
   proxied = true
 }
 
+# created out-of-band via the Cloudflare API, adopted on the next apply
+import {
+  to = cloudflare_dns_record.studio
+  id = "1069d40fc70998eab2de1294ae5d2a14/3fdabd3b5246754cdeba8d59cdb56b25"
+}
+
+resource "cloudflare_dns_record" "studio" {
+  zone_id = var.cloudflare_zone_id
+  name    = "studio.alqinsidev.net"
+  type    = "A"
+  content = google_compute_address.k3s.address
+  ttl     = 1
+  proxied = true
+}
+
 resource "cloudflare_dns_record" "se_api" {
   zone_id = var.cloudflare_zone_id
   name    = "se-api.alqinsidev.net"
