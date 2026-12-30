@@ -23,6 +23,7 @@ spec:
     - postgres
     - redis
     - shuri
+    - alqinsi-land
   kubernetes:
     role: vault-static-secrets
     serviceAccount: default
