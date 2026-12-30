@@ -7,7 +7,7 @@ resource "google_compute_disk" "hermes_data" {
   name = "hermes-data"
   type = "pd-standard"
   zone = var.zone
-  size = 10
+  size = 30
 }
 
 resource "google_compute_instance" "hermes" {
