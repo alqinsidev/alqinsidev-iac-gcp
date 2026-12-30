@@ -12,7 +12,7 @@ resource "google_compute_disk" "hermes_data" {
 
 resource "google_compute_instance" "hermes" {
   name         = "hermes"
-  machine_type = "e2-medium"
+  machine_type = "e2-standard-2"
   zone         = var.zone
 
   boot_disk {
