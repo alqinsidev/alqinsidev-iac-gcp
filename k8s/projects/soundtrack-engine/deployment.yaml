@@ -1,0 +1,68 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cuegen
+  namespace: soundtrack-engine
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: cuegen
+  template:
+    metadata:
+      labels:
+        app: cuegen
+    spec:
+      imagePullSecrets:
+        - name: ghcr-pull
+      securityContext:
+        runAsUser: 10001
+        runAsGroup: 10001
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: cuegen
+          image: ghcr.io/alqinsidev/soundtrack-engine:9b324abc4f93b9407a35330dd48df62b358f5911
+          ports:
+            - containerPort: 8077
+          env:
+            - name: CUE_SF2
+              value: /usr/share/sounds/sf2/FluidR3_GM.sf2
+          resources:
+            requests:
+              cpu: 250m
+              memory: 512Mi
+            limits:
+              cpu: "1"
+              memory: 1536Mi
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8077
+            initialDelaySeconds: 3
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8077
+            initialDelaySeconds: 10
+            periodSeconds: 30
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: outputs
+              mountPath: /data/outputs
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: outputs
+          emptyDir:
+            sizeLimit: 2Gi
+        - name: tmp
+          emptyDir:
+            sizeLimit: 512Mi

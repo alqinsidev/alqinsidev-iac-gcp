@@ -1,0 +1,26 @@
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: soundtrack-engine-quota
+  namespace: soundtrack-engine
+spec:
+  hard:
+    requests.cpu: "1"
+    requests.memory: 1Gi
+    limits.cpu: "2"
+    limits.memory: 3Gi
+---
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: soundtrack-engine-limits
+  namespace: soundtrack-engine
+spec:
+  limits:
+    - type: Container
+      default:
+        cpu: 100m
+        memory: 128Mi
+      defaultRequest:
+        cpu: 50m
+        memory: 64Mi
